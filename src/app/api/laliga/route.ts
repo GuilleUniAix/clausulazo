@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-export const revalidate = 3600; // Cachear 1 hora en servidor (ahorra llamadas a API-Football)
+export const revalidate = 1800; // Cachear 30 minutos en servidor (0 llamadas a API-Football)
 
 export interface RealFixtureItem {
   id: number;
@@ -39,177 +39,201 @@ export interface LaLigaLiveResponse {
   nextKickoff: string | null;
   fixtures: RealFixtureItem[];
   standings: RealStandingItem[];
-  source: "api_football" | "fallback";
+  source: "espn_live" | "fallback";
 }
 
-function parseRoundNumber(roundStr: string | undefined): number {
-  if (!roundStr) return 1;
-  const match = roundStr.match(/(\d+)\s*$/);
-  return match ? Math.max(1, Math.min(38, parseInt(match[1], 10))) : 1;
+function getStat(
+  stats: Array<{ name?: string; value?: number; displayValue?: string }>,
+  name: string
+): number {
+  const found = stats.find((s) => s.name === name);
+  return Number(found?.value ?? 0);
+}
+
+function computeNextRoundFromStandings(standings: RealStandingItem[]): number {
+  if (standings.length === 0) return 1;
+  // Moda/mediana de partidos jugados entre los 20 equipos + 1
+  const counts = new Map<number, number>();
+  for (const s of standings) {
+    counts.set(s.played, (counts.get(s.played) ?? 0) + 1);
+  }
+  let modePlayed = standings[0].played;
+  let maxFreq = 0;
+  for (const [pj, freq] of counts.entries()) {
+    if (freq > maxFreq || (freq === maxFreq && pj < modePlayed)) {
+      maxFreq = freq;
+      modePlayed = pj;
+    }
+  }
+  return Math.max(1, Math.min(38, modePlayed + 1));
+}
+
+function mapEspnStatus(state?: string, completed?: boolean, detail?: string): {
+  short: string;
+  long: string;
+} {
+  if (completed || state === "post") return { short: "FT", long: detail || "Finalizado" };
+  if (state === "in") return { short: "LIVE", long: detail || "En juego" };
+  return { short: "NS", long: detail || "Programado" };
 }
 
 export async function GET() {
-  const apiKey = process.env.API_FOOTBALL_KEY;
   const season = 2026;
 
-  if (!apiKey) {
-    return NextResponse.json<LaLigaLiveResponse>({
-      ok: false,
-      season,
-      nextRound: 1,
-      nextRoundLabel: "Jornada 1",
-      nextKickoff: null,
-      fixtures: [],
-      standings: [],
-      source: "fallback",
-    });
-  }
-
-  const headers = { "x-apisports-key": apiKey };
-
   try {
-    // 1. Detectar la jornada actual/siguiente y cargar la clasificación real en paralelo
-    const [roundRes, standingsRes] = await Promise.all([
-      fetch(
-        `https://v3.football.api-sports.io/fixtures/rounds?league=140&season=${season}&current=true`,
-        { headers, next: { revalidate: 3600 } }
-      ),
-      fetch(
-        `https://v3.football.api-sports.io/standings?league=140&season=${season}`,
-        { headers, next: { revalidate: 3600 } }
-      ),
+    const [standingsRes, baseScoreboardRes] = await Promise.all([
+      fetch("https://site.api.espn.com/apis/v2/sports/soccer/esp.1/standings", {
+        next: { revalidate: 1800 },
+      }),
+      fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard", {
+        next: { revalidate: 1800 },
+      }),
     ]);
 
-    const roundJson = await roundRes.json();
     const standingsJson = await standingsRes.json();
+    const baseSbJson = await baseScoreboardRes.json();
 
-    const currentRoundStr: string | undefined = roundJson?.response?.[0];
-    let detectedRoundStr = currentRoundStr;
-    let fixturesRaw: Array<{
-      fixture: {
-        id: number;
-        date: string;
-        status: { short: string; long: string; elapsed: number | null };
-        venue?: { name?: string | null };
+    // 1. Clasificación real de La Liga 2026/27
+    const rawEntries = (standingsJson?.children?.[0]?.standings?.entries ?? []) as Array<{
+      team: {
+        id: string;
+        displayName: string;
+        logos?: Array<{ href: string }>;
       };
-      league: { round: string };
-      teams: {
-        home: { id: number; name: string; logo: string };
-        away: { id: number; name: string; logo: string };
-      };
-      goals: { home: number | null; away: number | null };
-    }> = [];
+      note?: { description?: string };
+      stats: Array<{ name?: string; value?: number; displayValue?: string }>;
+    }>;
 
-    // 2. Traer los 10 partidos de la jornada actual (o si ya acabaron todos, avanzar a la siguiente)
-    if (detectedRoundStr) {
-      const fxRes = await fetch(
-        `https://v3.football.api-sports.io/fixtures?league=140&season=${season}&round=${encodeURIComponent(detectedRoundStr)}`,
-        { headers, next: { revalidate: 1800 } }
-      );
-      const fxJson = await fxRes.json();
-      fixturesRaw = fxJson?.response ?? [];
-
-      const allFinished =
-        fixturesRaw.length > 0 &&
-        fixturesRaw.every((f) => ["FT", "AET", "PEN"].includes(f.fixture.status.short));
-
-      if (allFinished) {
-        const nextNum = Math.min(38, parseRoundNumber(detectedRoundStr) + 1);
-        const nextRoundStr = `Regular Season - ${nextNum}`;
-        const nextFxRes = await fetch(
-          `https://v3.football.api-sports.io/fixtures?league=140&season=${season}&round=${encodeURIComponent(nextRoundStr)}`,
-          { headers, next: { revalidate: 1800 } }
-        );
-        const nextFxJson = await nextFxRes.json();
-        if (Array.isArray(nextFxJson?.response) && nextFxJson.response.length > 0) {
-          detectedRoundStr = nextRoundStr;
-          fixturesRaw = nextFxJson.response;
-        }
-      }
-    } else {
-      // Fallback: pedir los próximos 10 partidos programados
-      const nextRes = await fetch(
-        `https://v3.football.api-sports.io/fixtures?league=140&season=${season}&next=10`,
-        { headers, next: { revalidate: 1800 } }
-      );
-      const nextJson = await nextRes.json();
-      fixturesRaw = nextJson?.response ?? [];
-      detectedRoundStr = fixturesRaw[0]?.league?.round;
-    }
-
-    const nextRound = parseRoundNumber(detectedRoundStr);
-    const fixtures: RealFixtureItem[] = fixturesRaw
-      .map((f) => ({
-        id: f.fixture.id,
-        date: f.fixture.date,
-        statusShort: f.fixture.status.short,
-        statusLong: f.fixture.status.long,
-        elapsed: f.fixture.status.elapsed,
-        venue: f.fixture.venue?.name ?? null,
-        round: f.league.round,
-        home: {
-          id: f.teams.home.id,
-          name: f.teams.home.name,
-          logo: f.teams.home.logo,
-          goals: f.goals.home,
-        },
-        away: {
-          id: f.teams.away.id,
-          name: f.teams.away.name,
-          logo: f.teams.away.logo,
-          goals: f.goals.away,
-        },
-      }))
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-    const rawTable = standingsJson?.response?.[0]?.league?.standings?.[0] ?? [];
-    const standings: RealStandingItem[] = (rawTable as Array<Record<string, unknown>>).map(
-      (row) => {
-        const team = (row.team ?? {}) as { id?: number; name?: string; logo?: string };
-        const all = (row.all ?? {}) as {
-          played?: number;
-          win?: number;
-          draw?: number;
-          lose?: number;
-          goals?: { for?: number; against?: number };
-        };
+    const standings: RealStandingItem[] = rawEntries
+      .map((entry, idx) => {
+        const stats = entry.stats ?? [];
+        const rank = getStat(stats, "rank") || idx + 1;
         return {
-          rank: Number(row.rank ?? 0),
-          teamId: Number(team.id ?? 0),
-          teamName: String(team.name ?? ""),
-          teamLogo: String(team.logo ?? ""),
-          points: Number(row.points ?? 0),
-          played: Number(all.played ?? 0),
-          win: Number(all.win ?? 0),
-          draw: Number(all.draw ?? 0),
-          lose: Number(all.lose ?? 0),
-          goalsFor: Number(all.goals?.for ?? 0),
-          goalsAgainst: Number(all.goals?.against ?? 0),
-          goalsDiff: Number(row.goalsDiff ?? 0),
-          form: String(row.form ?? ""),
-          description: row.description ? String(row.description) : null,
+          rank,
+          teamId: Number(entry.team?.id ?? idx + 1),
+          teamName: entry.team?.displayName ?? "Club",
+          teamLogo: entry.team?.logos?.[0]?.href ?? "",
+          points: getStat(stats, "points"),
+          played: getStat(stats, "gamesPlayed"),
+          win: getStat(stats, "wins"),
+          draw: getStat(stats, "ties"),
+          lose: getStat(stats, "losses"),
+          goalsFor: getStat(stats, "pointsFor"),
+          goalsAgainst: getStat(stats, "pointsAgainst"),
+          goalsDiff: getStat(stats, "pointDifferential"),
+          form: "",
+          description: entry.note?.description ?? null,
         };
-      }
+      })
+      .sort((a, b) => a.rank - b.rank);
+
+    const nextRound = computeNextRoundFromStandings(standings);
+
+    // 2. Próximos partidos reales (consultar las próximas 5 fechas del calendario oficial)
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const calendarDates: string[] = (baseSbJson?.leagues?.[0]?.calendar ?? [])
+      .map((d: string) => d.slice(0, 10))
+      .filter((d: string) => d >= todayIso)
+      .slice(0, 5);
+
+    const dayResponses = await Promise.all(
+      calendarDates.map((d) =>
+        fetch(
+          `https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard?dates=${d.replace(/-/g, "")}`,
+          { next: { revalidate: 1800 } }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+      )
     );
 
-    const upcoming = fixtures.find((f) => f.statusShort === "NS" || f.statusShort === "TBD");
+    const eventMap = new Map<string, Record<string, unknown>>();
+    for (const ev of (baseSbJson?.events ?? []) as Array<Record<string, unknown>>) {
+      if (ev.id) eventMap.set(String(ev.id), ev);
+    }
+    for (const dayJson of dayResponses) {
+      for (const ev of (dayJson?.events ?? []) as Array<Record<string, unknown>>) {
+        if (ev.id) eventMap.set(String(ev.id), ev);
+      }
+    }
+
+    const fixtures: RealFixtureItem[] = [];
+    for (const ev of eventMap.values()) {
+      const comp = Array.isArray(ev.competitions)
+        ? (ev.competitions[0] as Record<string, unknown>)
+        : null;
+      if (!comp) continue;
+      const competitors = (comp.competitors ?? []) as Array<{
+        homeAway: "home" | "away";
+        score?: string;
+        team?: { id?: string; displayName?: string; logo?: string };
+      }>;
+      const home = competitors.find((c) => c.homeAway === "home");
+      const away = competitors.find((c) => c.homeAway === "away");
+      if (!home || !away) continue;
+
+      const statusObj = (ev.status ?? {}) as {
+        clock?: number;
+        displayClock?: string;
+        type?: { state?: string; completed?: boolean; shortDetail?: string };
+      };
+      const mappedStatus = mapEspnStatus(
+        statusObj.type?.state,
+        statusObj.type?.completed,
+        statusObj.type?.shortDetail
+      );
+      const showScore = mappedStatus.short !== "NS";
+      const venueObj = (comp.venue ?? {}) as { fullName?: string };
+
+      fixtures.push({
+        id: Number(ev.id),
+        date: String(ev.date ?? ""),
+        statusShort: mappedStatus.short,
+        statusLong: mappedStatus.long,
+        elapsed:
+          mappedStatus.short === "LIVE" && statusObj.displayClock
+            ? parseInt(statusObj.displayClock, 10) || null
+            : null,
+        venue: venueObj.fullName ?? null,
+        round: `Jornada ${nextRound}`,
+        home: {
+          id: Number(home.team?.id ?? 0),
+          name: home.team?.displayName ?? "Local",
+          logo: home.team?.logo ?? "",
+          goals: showScore && home.score !== undefined ? Number(home.score) : null,
+        },
+        away: {
+          id: Number(away.team?.id ?? 0),
+          name: away.team?.displayName ?? "Visitante",
+          logo: away.team?.logo ?? "",
+          goals: showScore && away.score !== undefined ? Number(away.score) : null,
+        },
+      });
+    }
+
+    fixtures.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const upcomingFixtures = fixtures.slice(0, 11);
+    const nextKickoff =
+      upcomingFixtures.find((f) => f.statusShort === "NS")?.date ??
+      upcomingFixtures[0]?.date ??
+      null;
 
     return NextResponse.json<LaLigaLiveResponse>({
       ok: true,
       season,
       nextRound,
       nextRoundLabel: `Jornada ${nextRound}`,
-      nextKickoff: upcoming?.date ?? fixtures[0]?.date ?? null,
-      fixtures,
+      nextKickoff,
+      fixtures: upcomingFixtures,
       standings,
-      source: "api_football",
+      source: "espn_live",
     });
   } catch {
     return NextResponse.json<LaLigaLiveResponse>({
       ok: false,
       season,
-      nextRound: 1,
-      nextRoundLabel: "Jornada 1",
+      nextRound: 16,
+      nextRoundLabel: "Jornada 16",
       nextKickoff: null,
       fixtures: [],
       standings: [],
