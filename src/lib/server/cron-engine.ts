@@ -787,6 +787,12 @@ export async function runPostMatchdayCron(
       let total = 0;
       const starterIds = Array.isArray(snap.player_ids) ? (snap.player_ids as string[]) : [];
 
+      // Penalización por hueco vacío en el 11 titular: -4 puntos por cada posición sin cubrir
+      const emptySlots = Math.max(0, 11 - starterIds.length);
+      if (emptySlots > 0) {
+        total -= emptySlots * 4;
+      }
+
       for (const pid of starterIds) {
         const st = statByPlayer.get(pid);
         const info = playerInfoMap.get(pid);

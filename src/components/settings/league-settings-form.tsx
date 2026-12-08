@@ -384,26 +384,6 @@ export function LeagueSettingsForm({
 
           <div>
             <div className="flex justify-between">
-              <label className="font-semibold text-slate-700">Mínimo jugadores en plantilla</label>
-              <span className="font-bold text-slate-900 tabular-nums">
-                {settings.minSquadSize}
-              </span>
-            </div>
-            <input
-              type="range"
-              min="11"
-              max="25"
-              step="1"
-              disabled={readOnly}
-              value={settings.minSquadSize}
-              onChange={(e) => patch({ minSquadSize: Number(e.target.value) })}
-              className="mt-2 w-full accent-[#14532D]"
-            />
-            <p className="mt-1 text-[11px] text-slate-500">Configurable entre 11 y 25 jugadores.</p>
-          </div>
-
-          <div>
-            <div className="flex justify-between">
               <label className="font-semibold text-slate-700">Máx. mismo club en el 11</label>
               <span className="font-bold text-slate-900 tabular-nums">
                 {settings.maxSameClubInLineup} jugadores

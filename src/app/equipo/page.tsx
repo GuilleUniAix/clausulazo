@@ -111,6 +111,11 @@ export default function EquipoPage() {
           <p className="text-xs text-slate-500 tabular-nums">
             {myRoster.length} jugadores · {starters.length}/11 titulares · Valor total:{" "}
             <strong className="text-slate-700">{formatEuros(totalSquadValue)}</strong>
+            {starters.length < 11 && (
+              <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">
+                {11 - starters.length} hueco(s) vacío(s): -{(11 - starters.length) * 4} pts
+              </span>
+            )}
           </p>
         </div>
 
