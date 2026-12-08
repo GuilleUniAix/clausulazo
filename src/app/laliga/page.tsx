@@ -1,7 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { CalendarDays, Clock, MapPin, RefreshCw, Trophy } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  MapPin,
+  RefreshCw,
+  Trophy,
+} from "lucide-react";
 import type { LaLigaLiveResponse } from "@/app/api/laliga/route";
 
 function formatKickoffDate(iso: string): string {
@@ -21,12 +29,11 @@ function formatKickoffTime(iso: string): string {
   });
 }
 
-function getZoneBarColor(rank: number, desc: string | null): string {
-  const d = (desc ?? "").toLowerCase();
-  if (d.includes("champions") || rank <= 4) return "bg-[#14532D]";
-  if (d.includes("europa league") || rank === 5) return "bg-blue-600";
-  if (d.includes("conference") || rank === 6) return "bg-amber-500";
-  if (d.includes("relegation") || rank >= 18) return "bg-[#DC2626]";
+function getZoneBarColor(rank: number): string {
+  if (rank <= 4) return "bg-[#14532D]"; // Champions League (1º–4º)
+  if (rank === 5) return "bg-blue-600"; // Europa League (5º)
+  if (rank === 6) return "bg-amber-500"; // Conference League (6º)
+  if (rank >= 18) return "bg-[#DC2626]"; // Descenso (18º–20º)
   return "bg-transparent";
 }
 
@@ -58,23 +65,35 @@ function FormPills({ form }: { form: string }) {
 
 export default function LaLigaPage() {
   const [data, setData] = useState<LaLigaLiveResponse | null>(null);
+  const [selectedRound, setSelectedRound] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchLaLiga = async () => {
+  const fetchLaLiga = useCallback(async (round?: number | null) => {
     setLoading(true);
     try {
-      const res = await fetch("/api/laliga");
+      const url = round ? `/api/laliga?round=${round}` : "/api/laliga";
+      const res = await fetch(url);
       if (res.ok) {
-        setData(await res.json());
+        const json = (await res.json()) as LaLigaLiveResponse;
+        setData(json);
+        setSelectedRound(json.selectedRound);
       }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    void fetchLaLiga();
-  }, []);
+    void fetchLaLiga(null);
+  }, [fetchLaLiga]);
+
+  const currentRoundVal = selectedRound ?? data?.selectedRound ?? 16;
+
+  const goToRound = (r: number) => {
+    const clamped = Math.max(1, Math.min(38, r));
+    setSelectedRound(clamped);
+    void fetchLaLiga(clamped);
+  };
 
   return (
     <div className="space-y-6">
@@ -84,16 +103,17 @@ export default function LaLigaPage() {
             Competición Real · Temporada 2026/27
           </p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
-            La Liga — {data ? data.nextRoundLabel : "Cargando..."}
+            La Liga — {data ? data.selectedRoundLabel : "Cargando..."}
           </h1>
           <p className="text-xs text-slate-500">
-            Partidos reales de la próxima jornada y clasificación oficial actualizada.
+            Navega entre jornadas anteriores y próximas para consultar resultados reales, rivales y
+            clasificación oficial.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => void fetchLaLiga()}
+          onClick={() => void fetchLaLiga(currentRoundVal)}
           disabled={loading}
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
         >
@@ -108,18 +128,55 @@ export default function LaLigaPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Próxima jornada: partidos reales */}
+          {/* Partidos de la jornada seleccionada con navegación < J1..J38 > */}
           <section className="rounded-lg border border-slate-200 bg-white xl:col-span-5">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
               <div className="flex items-center gap-2">
                 <CalendarDays className="h-4 w-4 text-[#14532D]" />
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Partidos · {data?.nextRoundLabel ?? "Próxima Jornada"}
+                  Partidos · J{currentRoundVal}
                 </h2>
+                {data && currentRoundVal === data.nextRound && (
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-900">
+                    Próxima
+                  </span>
+                )}
               </div>
-              <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-                {data?.fixtures.length ?? 0} partidos
-              </span>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={loading || currentRoundVal <= 1}
+                  onClick={() => goToRound(currentRoundVal - 1)}
+                  aria-label="Jornada anterior"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <select
+                  value={currentRoundVal}
+                  disabled={loading}
+                  onChange={(e) => goToRound(Number(e.target.value))}
+                  aria-label="Seleccionar jornada"
+                  className="h-7 rounded border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums focus:border-[#14532D] focus:outline-none"
+                >
+                  {Array.from({ length: 38 }, (_, i) => i + 1).map((r) => (
+                    <option key={r} value={r}>
+                      Jornada {r}
+                      {data && r === data.nextRound ? " (Próx.)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={loading || currentRoundVal >= 38}
+                  onClick={() => goToRound(currentRoundVal + 1)}
+                  aria-label="Jornada siguiente"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {!data || data.fixtures.length === 0 ? (
@@ -217,13 +274,16 @@ export default function LaLigaPage() {
               </div>
               <div className="hidden sm:flex items-center gap-3 text-[10px] text-slate-500">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-[#14532D]" /> Champions
+                  <span className="h-2 w-2 rounded-full bg-[#14532D]" /> Champions (1-4)
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-blue-600" /> Europa
+                  <span className="h-2 w-2 rounded-full bg-blue-600" /> Europa (5)
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Descenso
+                  <span className="h-2 w-2 rounded-full bg-amber-500" /> Conference (6)
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[#DC2626]" /> Descenso (18-20)
                 </span>
               </div>
             </div>
@@ -254,8 +314,7 @@ export default function LaLigaPage() {
                         <td className="relative px-3 py-2 text-center font-bold text-slate-700 tabular-nums">
                           <span
                             className={`absolute inset-y-0.5 left-0 w-1 rounded-r ${getZoneBarColor(
-                              row.rank,
-                              row.description
+                              row.rank
                             )}`}
                           />
                           {row.rank}
