@@ -11,6 +11,23 @@ import {
   Profile,
 } from "@/lib/types";
 import { DEFAULT_LEAGUE_SETTINGS } from "@/lib/rules";
+import realSeasonStats2026 from "@/lib/real-season-stats-2026.json";
+
+type RealSeasonStatEntry = {
+  matchesPlayed: number;
+  minutesPlayed: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  yellowCards: number;
+  redCards: number;
+  ratingSum: number;
+  bestRoundPoints: number;
+  totalPoints: number;
+  lastPoints: number;
+};
+
+const REAL_STATS_MAP = realSeasonStats2026 as Record<string, RealSeasonStatEntry>;
 
 const ACCENT_COLORS = [
   "#14532D",
@@ -214,6 +231,9 @@ export async function loadRealLeagueStateAction(
   const mappedPlayers: Player[] = (players ?? []).map((p) => {
     const team = teamById.get(p.team_id);
     const effectiveValue = Number(p.manual_market_value ?? p.market_value ?? 1_000_000);
+    const realSt = p.api_football_id ? REAL_STATS_MAP[String(p.api_football_id)] : undefined;
+    const totalPoints = Number(p.total_points || realSt?.totalPoints || 0);
+    const lastPoints = Number(p.last_points || realSt?.lastPoints || 0);
     return {
       id: p.id,
       apiFootballId: p.api_football_id,
@@ -226,20 +246,32 @@ export async function loadRealLeagueStateAction(
       position: (p.manual_position ?? p.position) as Position,
       marketValue: effectiveValue,
       previousMarketValue: Number(p.previous_market_value ?? effectiveValue),
-      totalPoints: Number(p.total_points ?? 0),
-      lastPoints: Number(p.last_points ?? 0),
+      totalPoints,
+      lastPoints,
       status: p.status,
-      seasonStats: {
-        matchesPlayed: 0,
-        minutesPlayed: 0,
-        goals: 0,
-        assists: 0,
-        cleanSheets: 0,
-        yellowCards: 0,
-        redCards: 0,
-        ratingSum: 0,
-        bestRoundPoints: Number(p.last_points ?? 0),
-      },
+      seasonStats: realSt
+        ? {
+            matchesPlayed: realSt.matchesPlayed,
+            minutesPlayed: realSt.minutesPlayed,
+            goals: realSt.goals,
+            assists: realSt.assists,
+            cleanSheets: realSt.cleanSheets,
+            yellowCards: realSt.yellowCards,
+            redCards: realSt.redCards,
+            ratingSum: realSt.ratingSum,
+            bestRoundPoints: realSt.bestRoundPoints,
+          }
+        : {
+            matchesPlayed: 0,
+            minutesPlayed: 0,
+            goals: 0,
+            assists: 0,
+            cleanSheets: 0,
+            yellowCards: 0,
+            redCards: 0,
+            ratingSum: 0,
+            bestRoundPoints: lastPoints,
+          },
       priceHistory: [{ round: targetLg.current_round, value: effectiveValue }],
       ownershipHistory: ownershipByPlayer.get(p.id) ?? [],
     };
