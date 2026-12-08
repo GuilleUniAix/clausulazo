@@ -1,6 +1,9 @@
 import React from "react";
 
 export function getPointsColorClasses(points: number): string {
+  if (points >= 10) {
+    return "bg-[#2563EB] text-white";
+  }
   if (points >= 5) {
     return "bg-[#16A34A] text-white";
   }

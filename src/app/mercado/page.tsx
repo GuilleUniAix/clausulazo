@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
+  ArrowUpDown,
   ArrowUpRight,
   Clock,
   Eye,
@@ -51,11 +52,50 @@ export default function MercadoPage() {
   const [coachBidInputs, setCoachBidInputs] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Filtros compartidos
+  // Filtros compartidos y ordenación clicable
   const [search, setSearch] = useState("");
   const [posFilter, setPosFilter] = useState<Position | "ALL">("ALL");
   const [ownerFilter, setOwnerFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"all" | "free" | "owned" | "market">("all");
+  const [sortKey, setSortKey] = useState<"value" | "total" | "media">("value");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+
+  const getWeightedAvg = (p: Player): number => {
+    const pj = p.seasonStats?.matchesPlayed ?? 0;
+    if (pj > 0) {
+      const seasonAvg = p.totalPoints / pj;
+      return Math.round(seasonAvg * 0.6 + p.lastPoints * 0.4);
+    }
+    return Math.round(p.lastPoints);
+  };
+
+  const toggleSort = (key: "value" | "total" | "media") => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  };
+
+  const comparePlayers = React.useCallback(
+    (a: Player, b: Player) => {
+      const valA =
+        sortKey === "value"
+          ? a.marketValue
+          : sortKey === "total"
+          ? a.totalPoints
+          : getWeightedAvg(a);
+      const valB =
+        sortKey === "value"
+          ? b.marketValue
+          : sortKey === "total"
+          ? b.totalPoints
+          : getWeightedAvg(b);
+      return sortDir === "desc" ? valB - valA : valA - valB;
+    },
+    [sortKey, sortDir]
+  );
 
   // Modales de clausulazo
   const [clauseTarget, setClauseTarget] = useState<{
@@ -149,8 +189,8 @@ export default function MercadoPage() {
         }
         return true;
       })
-      .sort((a, b) => b.player.marketValue - a.player.marketValue);
-  }, [state.rosters, activeUser.id, playerMap, profileMap, posFilter, ownerFilter, search]);
+      .sort((a, b) => comparePlayers(a.player, b.player));
+  }, [state.rosters, activeUser.id, playerMap, profileMap, posFilter, ownerFilter, search, comparePlayers]);
 
   const allLeaguePlayers = useMemo(() => {
     return state.players
@@ -171,8 +211,8 @@ export default function MercadoPage() {
         }
         return true;
       })
-      .sort((a, b) => b.marketValue - a.marketValue);
-  }, [state.players, posFilter, statusFilter, search, rosterByPlayerId, marketListingSet]);
+      .sort(comparePlayers);
+  }, [state.players, posFilter, statusFilter, search, rosterByPlayerId, marketListingSet, comparePlayers]);
 
   const handlePlaceBid = (listingId: string, basePrice: number) => {
     const raw = bidInputs[listingId] ?? (basePrice / 1_000_000).toFixed(2);
@@ -317,14 +357,55 @@ export default function MercadoPage() {
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-2.5">Pos</th>
                     <th className="px-4 py-2.5">Jugador</th>
-                    <th className="px-3 py-2.5 text-right">Pts</th>
-                    <th className="px-3 py-2.5 text-right">Precio Base</th>
+                    <th className="px-3 py-2.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("media")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          sortKey === "media" ? "text-[#14532D]" : ""
+                        }`}
+                      >
+                        Media
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("total")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          sortKey === "total" ? "text-[#14532D]" : ""
+                        }`}
+                      >
+                        Total
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="px-3 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("value")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          sortKey === "value" ? "text-[#14532D]" : ""
+                        }`}
+                      >
+                        Precio Base
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
                     <th className="px-3 py-2.5 text-right">Tu Puja Oculta (M€)</th>
                     <th className="px-4 py-2.5 text-right">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {state.marketListings.map((listing) => {
+                  {[...state.marketListings]
+                    .sort((a, b) => {
+                      const pa = playerMap.get(a.playerId);
+                      const pb = playerMap.get(b.playerId);
+                      if (!pa || !pb) return 0;
+                      return comparePlayers(pa, pb);
+                    })
+                    .map((listing) => {
                     const p = playerMap.get(listing.playerId);
                     if (!p) return null;
                     const existingBid = myBidsByListing.get(listing.id);
@@ -357,6 +438,9 @@ export default function MercadoPage() {
                               </div>
                             </div>
                           </Link>
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
+                          <PointsPill points={getWeightedAvg(p)} size="sm" />
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold text-slate-700 tabular-nums">
                           {p.totalPoints}
@@ -680,8 +764,42 @@ export default function MercadoPage() {
                   <th className="px-4 py-2.5">Pos</th>
                   <th className="px-4 py-2.5">Jugador</th>
                   <th className="px-3 py-2.5">Propietario</th>
-                  <th className="px-3 py-2.5 text-right">Pts</th>
-                  <th className="px-3 py-2.5 text-right">Valor</th>
+                  <th className="px-3 py-2.5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("media")}
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "media" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Media
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("total")}
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "total" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Total
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("value")}
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "value" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Valor
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
                   <th className="px-4 py-2.5 text-right">Acción</th>
                 </tr>
               </thead>
@@ -748,6 +866,9 @@ export default function MercadoPage() {
                           {owner.teamName}
                         </Link>
                         <p className="text-[11px] text-slate-500">{owner.username}</p>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <PointsPill points={getWeightedAvg(player)} size="sm" />
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold text-slate-700 tabular-nums">
                         {player.totalPoints}
@@ -1036,9 +1157,43 @@ export default function MercadoPage() {
                   <th className="px-4 py-2.5">Pos</th>
                   <th className="px-4 py-2.5">Jugador</th>
                   <th className="px-3 py-2.5">Situación</th>
-                  <th className="px-3 py-2.5 text-center">Últ. J</th>
-                  <th className="px-3 py-2.5 text-right">Total</th>
-                  <th className="px-3 py-2.5 text-right">Valor</th>
+                  <th className="px-3 py-2.5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("media")}
+                      title="Media ponderada (60% temporada + 40% forma reciente)"
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "media" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Media
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("total")}
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "total" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Total
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("value")}
+                      className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                        sortKey === "value" ? "text-[#14532D]" : ""
+                      }`}
+                    >
+                      Valor
+                      <ArrowUpDown className="h-3 w-3" />
+                    </button>
+                  </th>
                   <th className="px-4 py-2.5 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -1097,7 +1252,7 @@ export default function MercadoPage() {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-center">
-                        <PointsPill points={p.lastPoints} size="sm" />
+                        <PointsPill points={getWeightedAvg(p)} size="sm" />
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold text-slate-700 tabular-nums">
                         {p.totalPoints}
