@@ -12,6 +12,7 @@ export interface LeagueSettings {
   // 2. Economía y Plantilla
   initialBudgetTotal: number; // Por defecto 50_000_000 (20M..100M)
   minSquadSize: number; // Por defecto 12 [11..25]
+  marketDailyPlayersCount: number; // Por defecto 10 [4..25] jugadores libres diarios
   maxSameClubInLineup: number; // Por defecto 3 [1..11]
   prizePerPoint: number; // Por defecto 100_000 [0..500_000]
   prizeH2HWin: number; // Por defecto 1_000_000 [0..5_000_000]
@@ -163,6 +164,7 @@ export interface PlayerMatchStat {
   assists: number;
   cleanSheet: boolean;
   yellowCard: boolean;
+  doubleYellowCard?: boolean;
   redCard: boolean;
   ownGoal: boolean;
   teamWonRealMatch?: boolean;

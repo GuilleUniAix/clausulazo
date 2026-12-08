@@ -323,7 +323,31 @@ export function LeagueSettingsForm({
               onChange={(e) => patch({ initialBudgetTotal: Number(e.target.value) })}
               className="mt-2 w-full accent-[#14532D]"
             />
-            <p className="mt-1 text-[11px] text-slate-500">Plantilla inicial + caja (20M–100M€).</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Plantilla aleatoria de 25–35 M€ + el resto en caja (20M–100M€).
+            </p>
+          </div>
+
+          <div>
+            <div className="flex justify-between">
+              <label className="font-semibold text-slate-700">Jugadores en el mercado diario</label>
+              <span className="font-bold text-slate-900 tabular-nums">
+                {settings.marketDailyPlayersCount ?? 10} jugadores
+              </span>
+            </div>
+            <input
+              type="range"
+              min="4"
+              max="25"
+              step="1"
+              disabled={readOnly}
+              value={settings.marketDailyPlayersCount ?? 10}
+              onChange={(e) => patch({ marketDailyPlayersCount: Number(e.target.value) })}
+              className="mt-2 w-full accent-[#14532D]"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Agentes libres publicados cada día a las 06:00 AM (rango 4–25).
+            </p>
           </div>
 
           <div>

@@ -403,11 +403,12 @@ export default function LigasHubPage() {
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <Sparkles className="h-4 w-4 text-amber-600" />
               <span>
-                <strong>Reparto equilibrado:</strong> 12 jugadores reales aleatorios con valor ≤{" "}
+                <strong>Reparto equilibrado:</strong> 12 jugadores reales aleatorios con valor entre{" "}
+                <strong>25 M€ y 35 M€</strong> + el resto hasta{" "}
                 <strong className="tabular-nums">
                   {(settings.initialBudgetTotal / 1_000_000).toFixed(0)} M€
                 </strong>{" "}
-                + la diferencia exacta en caja.
+                en caja.
               </span>
             </div>
           </section>

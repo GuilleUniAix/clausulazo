@@ -29,6 +29,7 @@ function mapSettingsRow(row: Record<string, unknown> | null): LeagueSettings {
     clauseLockDays: Number(row?.clause_lock_days ?? 7),
     initialBudgetTotal: Number(row?.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row?.min_squad_size ?? 12),
+    marketDailyPlayersCount: Number(row?.market_daily_players_count ?? 10),
     maxSameClubInLineup: Number(row?.max_same_club_in_lineup ?? 3),
     prizePerPoint: Number(row?.prize_per_point ?? 100_000),
     prizeH2HWin: Number(row?.prize_h2h_win ?? 1_000_000),

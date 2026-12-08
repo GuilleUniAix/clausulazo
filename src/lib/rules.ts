@@ -15,8 +15,9 @@ export const DEFAULT_LEAGUE_SETTINGS: LeagueSettings = {
   sellerCompensationRate: 0.005, // 0.5% por defecto
   clauseRaiseCostRatio: 0.5, // ratio 1:2 (0.5€ sube 1€)
   clauseLockDays: 7,
-  initialBudgetTotal: 50_000_000, // 50M€ equilibrado (plantilla + caja)
+  initialBudgetTotal: 50_000_000, // 50M€ equilibrado (plantilla 25-35M + resto en caja)
   minSquadSize: 12,
+  marketDailyPlayersCount: 10,
   maxSameClubInLineup: 3,
   prizePerPoint: 100_000,
   prizeH2HWin: 1_000_000,
@@ -191,8 +192,8 @@ export function getPlayoffClauseBlockReason(
  * Sistema de Puntuación por Jornada (Escala Sofascore 0.2 = 1 punto desde 6.0):
  * - Base: (rating - 6.0) / 0.2 sin límite superior
  * - Goles: DEL +3, MED +4, DEF/POR +5
- * - Roja: -4
- * - Resto (amarillas, asistencias, portería a cero): sin suma ni penalización extra
+ * - Roja directa: -6 | Doble amarilla: -3
+ * - Resto (amarilla simple, asistencias, portería a cero): sin suma ni penalización extra
  */
 export function calculateMatchdayPoints(
   position: Position,
@@ -209,9 +210,33 @@ export function calculateMatchdayPoints(
     else goalBonus = stat.goals * 5; // DEF o GK
   }
 
-  const redCardPenalty = stat.redCard ? -4 : 0;
+  const cardPenalty = stat.doubleYellowCard ? -3 : stat.redCard ? -6 : 0;
 
-  return base + goalBonus + redCardPenalty;
+  return base + goalBonus + cardPenalty;
+}
+
+/**
+ * Variación DIARIA de Valor de Mercado (estilo Mister Fantasy, ejecutada a las 06:00 AM):
+ * Combina rendimiento reciente (`lastPoints`) + demanda real en el mercado (`demandScore`:
+ * pujas activas y fichajes recientes) con acotación diaria saludable de [-3.0%, +3.5%]
+ * y amortiguación natural en valores muy altos para evitar inflación descontrolada.
+ */
+export function calculateDailyMarketValue(
+  currentValue: number,
+  lastPoints: number,
+  demandScore = 0
+): number {
+  // Momentum por rendimiento reciente (neutro en ~4 pts)
+  const formPct = ((lastPoints - 4) / 10) * 0.015;
+  // Impulso por oferta y demanda real (cada puja/fichaje suma ~+0.8%, sin pujas en escaparate -0.5%)
+  const demandPct = demandScore * 0.008;
+  // Amortiguación suave para evitar inflación infinita en jugadores > 35M€
+  const damping = currentValue > 35_000_000 && formPct + demandPct > 0 ? 0.65 : 1;
+  const rawPct = (formPct + demandPct) * damping;
+  const clampedPct = Math.max(-0.03, Math.min(0.035, rawPct));
+  const rawNext = currentValue * (1 + clampedPct);
+  const rounded = Math.round(rawNext / 10_000) * 10_000;
+  return Math.max(MIN_MARKET_VALUE, rounded);
 }
 
 /**

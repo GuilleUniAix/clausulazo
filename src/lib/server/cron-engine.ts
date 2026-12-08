@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   addDays,
   applyScoreMultipliers,
+  calculateDailyMarketValue,
   calculateInitialClause,
   calculateMatchdayPoints,
   calculateNewMarketValue,
@@ -22,6 +23,7 @@ function mapSettings(row: Record<string, unknown> | null): LeagueSettings {
     clauseLockDays: Number(row.clause_lock_days ?? 7),
     initialBudgetTotal: Number(row.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row.min_squad_size ?? 12),
+    marketDailyPlayersCount: Number(row.market_daily_players_count ?? 10),
     maxSameClubInLineup: Number(row.max_same_club_in_lineup ?? 3),
     prizePerPoint: Number(row.prize_per_point ?? 100_000),
     prizeH2HWin: Number(row.prize_h2h_win ?? 1_000_000),
@@ -296,7 +298,7 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
       resolvedCoachTransfers += 1;
     }
 
-    // 4. Renovar mercado diario (10 jugadores libres + 3 entrenadores libres)
+    // 4. Renovar mercado diario (N jugadores configurables + 3 entrenadores libres)
     await admin.from("market_listings").delete().eq("league_id", league.id);
     await admin.from("coach_market_listings").delete().eq("league_id", league.id);
 
@@ -305,15 +307,19 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
         admin.from("rosters").select("player_id").eq("league_id", league.id),
         admin
           .from("players")
-          .select("id, market_value, manual_market_value")
+          .select("id, market_value, manual_market_value, last_points")
           .gte("market_value", 1_000_000)
           .limit(350),
         admin.from("coach_rosters").select("coach_id").eq("league_id", league.id),
         admin.from("coaches").select("id, market_value"),
       ]);
 
+    const dailyPlayerCount = Math.max(4, Math.min(25, settings.marketDailyPlayersCount ?? 10));
     const takenPlayerSet = new Set((takenPlayers ?? []).map((r) => r.player_id));
-    const freePool = shuffle((allPlayers ?? []).filter((p) => !takenPlayerSet.has(p.id))).slice(0, 10);
+    const freePool = shuffle((allPlayers ?? []).filter((p) => !takenPlayerSet.has(p.id))).slice(
+      0,
+      dailyPlayerCount
+    );
     const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
 
     if (freePool.length > 0) {
@@ -342,6 +348,42 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
           base_price: Number(c.market_value ?? 4_500_000),
         }))
       );
+    }
+  }
+
+  // 5. Actualización DIARIA de valores de mercado (estilo Mister Fantasy, 06:00 AM)
+  // Combina rendimiento reciente (last_points) + actividad/demanda en las ligas,
+  // respetando siempre manual_market_value.
+  if (!targetLeagueId) {
+    const [{ data: globalPlayers }, { data: recentTransfers }] = await Promise.all([
+      admin
+        .from("players")
+        .select("id, market_value, manual_market_value, last_points")
+        .is("manual_market_value", null),
+      admin
+        .from("ownership_history")
+        .select("player_id")
+        .eq("target_type", "player")
+        .limit(200),
+    ]);
+
+    const demandByPlayer = new Map<string, number>();
+    for (const tr of recentTransfers ?? []) {
+      if (!tr.player_id) continue;
+      demandByPlayer.set(tr.player_id, (demandByPlayer.get(tr.player_id) ?? 0) + 1);
+    }
+
+    for (const pl of globalPlayers ?? []) {
+      const currVal = Number(pl.market_value ?? 1_000_000);
+      const lastPts = Number(pl.last_points ?? 4);
+      const demand = Math.min(3, demandByPlayer.get(pl.id) ?? 0);
+      const nextVal = calculateDailyMarketValue(currVal, lastPts, demand);
+      if (nextVal !== currVal) {
+        await admin
+          .from("players")
+          .update({ previous_market_value: currVal, market_value: nextVal })
+          .eq("id", pl.id);
+      }
     }
   }
 
@@ -545,8 +587,10 @@ async function syncRealMatchdayStatsFromApiFootball(
               const rating = Number(st?.games?.rating ?? 0) || (minutesPlayed > 0 ? 6.2 : 0);
               const goals = Number(st?.goals?.total ?? 0);
               const assists = Number(st?.goals?.assists ?? 0);
-              const yellowCard = Number(st?.cards?.yellow ?? 0) > 0;
-              const redCard = Number(st?.cards?.red ?? 0) > 0;
+              const yellowCount = Number(st?.cards?.yellow ?? 0);
+              const doubleYellowCard = yellowCount >= 2;
+              const yellowCard = yellowCount === 1;
+              const redCard = !doubleYellowCard && Number(st?.cards?.red ?? 0) > 0;
               const cleanSheet = minutesPlayed >= 60 && goalsConceded === 0;
 
               const basePoints = calculateMatchdayPoints(matched.position, {
@@ -556,6 +600,7 @@ async function syncRealMatchdayStatsFromApiFootball(
                 assists,
                 cleanSheet,
                 yellowCard,
+                doubleYellowCard,
                 redCard,
                 ownGoal: false,
                 teamWonRealMatch: teamWon,
@@ -570,6 +615,7 @@ async function syncRealMatchdayStatsFromApiFootball(
                 assists,
                 clean_sheet: cleanSheet,
                 yellow_card: yellowCard,
+                double_yellow_card: doubleYellowCard,
                 red_card: redCard,
                 own_goal: false,
                 team_won_real_match: teamWon,

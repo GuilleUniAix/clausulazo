@@ -74,13 +74,43 @@ export function MatchCardIcon({
   );
 }
 
+export function DoubleYellowCardIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 18 18" fill="none" className={className} aria-hidden="true">
+      <rect
+        x="2"
+        y="3"
+        width="8.5"
+        height="13"
+        rx="1.5"
+        transform="rotate(-10 6 9.5)"
+        fill="#FACC15"
+        stroke="#A16207"
+        strokeWidth="1.2"
+      />
+      <rect
+        x="7.5"
+        y="1.5"
+        width="8.5"
+        height="13"
+        rx="1.5"
+        transform="rotate(6 11.75 8)"
+        fill="#DC2626"
+        stroke="#991B1B"
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+}
+
 interface MatchStatIconsProps {
-  stat: Pick<PlayerMatchStat, "goals" | "assists" | "yellowCard" | "redCard">;
+  stat: Pick<PlayerMatchStat, "goals" | "assists" | "yellowCard" | "doubleYellowCard" | "redCard">;
   showZero?: boolean;
 }
 
 export function MatchStatIcons({ stat }: MatchStatIconsProps) {
-  const hasAny = stat.goals > 0 || stat.assists > 0 || stat.yellowCard || stat.redCard;
+  const hasAny =
+    stat.goals > 0 || stat.assists > 0 || stat.yellowCard || stat.doubleYellowCard || stat.redCard;
   if (!hasAny) return null;
 
   return (
@@ -103,15 +133,23 @@ export function MatchStatIcons({ stat }: MatchStatIconsProps) {
           {stat.assists > 1 && <span>×{stat.assists}</span>}
         </span>
       )}
-      {stat.yellowCard && (
-        <span title="Tarjeta amarilla" className="inline-flex items-center">
-          <MatchCardIcon color="yellow" />
+      {stat.doubleYellowCard ? (
+        <span title="Doble amarilla (-3 pts)" className="inline-flex items-center">
+          <DoubleYellowCardIcon />
         </span>
-      )}
-      {stat.redCard && (
-        <span title="Tarjeta roja (-4 pts)" className="inline-flex items-center">
-          <MatchCardIcon color="red" />
-        </span>
+      ) : (
+        <>
+          {stat.yellowCard && (
+            <span title="Tarjeta amarilla" className="inline-flex items-center">
+              <MatchCardIcon color="yellow" />
+            </span>
+          )}
+          {stat.redCard && (
+            <span title="Roja directa (-6 pts)" className="inline-flex items-center">
+              <MatchCardIcon color="red" />
+            </span>
+          )}
+        </>
       )}
     </span>
   );
