@@ -161,17 +161,32 @@ async function main() {
 
     const pNorm = norm(pl.name);
     const sNorm = norm(pl.short_name);
-    const pTokens = pNorm.split(" ").filter((w) => w.length >= 3);
+    const pTokens = pNorm.split(" ").filter((w) => w.length >= 2);
+    const firstInitial = pTokens[0]?.[0] ?? "";
     const lastToken = pTokens[pTokens.length - 1] ?? "";
 
-    // Buscar coincidencia exacta o por apellido/tokens dentro del mismo club
+    // Coincidencia ESTRICTA (NUNCA solo por apellido común como García/Díaz/López):
+    // 1. Nombre completo o short_name exacto
+    // 2. Todos los tokens coinciden (≥2 tokens)
+    // 3. Misma inicial del nombre + mismo apellido exacto (y único en el club)
     let match = espnList.find((e) => e.normName === pNorm || e.normName === sNorm);
-    if (!match && lastToken) {
-      match = espnList.find(
-        (e) =>
-          e.lastName === lastToken ||
-          (pTokens.length >= 2 && pTokens.every((tk) => e.normName.includes(tk)))
-      );
+    if (!match && pTokens.length >= 2) {
+      match = espnList.find((e) => pTokens.every((tk) => tk.length >= 3 && e.normName.includes(tk)));
+    }
+    if (!match && firstInitial && lastToken.length >= 4) {
+      const candidates = espnList.filter((e) => {
+        const eParts = e.normName.split(" ");
+        const eFirst = eParts[0]?.[0] ?? "";
+        return e.lastName === lastToken && eFirst === firstInitial;
+      });
+      if (candidates.length === 1) {
+        match = candidates[0];
+      }
+    }
+
+    // Jugador sin foto oficial = canterano salvo coincidencia exacta con ≥3 titularidades reales
+    if (match && !pl.photo_url && match.starts < 3) {
+      match = undefined;
     }
 
     let nextValue = 500_000;
