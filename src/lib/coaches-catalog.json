@@ -1,0 +1,202 @@
+[
+  {
+    "id": "c1",
+    "apiFootballId": 2462,
+    "name": "José Mário dos Santos Mourinho Félix",
+    "teamName": "Real Madrid",
+    "teamShort": "RMA",
+    "teamLogoUrl": "/images/teams/real-madrid.png",
+    "photoUrl": "/images/coaches/jose-mario-dos-santos-mourinho-felix-2462.png",
+    "marketValue": 8500000
+  },
+  {
+    "id": "c2",
+    "apiFootballId": 6472,
+    "name": "Hans-Dieter Flick",
+    "teamName": "FC Barcelona",
+    "teamShort": "BAR",
+    "teamLogoUrl": "/images/teams/fc-barcelona.png",
+    "photoUrl": "/images/coaches/hans-dieter-flick-6472.png",
+    "marketValue": 8400000
+  },
+  {
+    "id": "c3",
+    "apiFootballId": 1595,
+    "name": "Diego Pablo Simeone González",
+    "teamName": "Atlético Madrid",
+    "teamShort": "ATM",
+    "teamLogoUrl": "/images/teams/atletico-madrid.png",
+    "photoUrl": "/images/coaches/diego-pablo-simeone-gonzalez-1595.png",
+    "marketValue": 7800000
+  },
+  {
+    "id": "c4",
+    "apiFootballId": 13491,
+    "name": "Edin Terzić",
+    "teamName": "Athletic Club",
+    "teamShort": "ATH",
+    "teamLogoUrl": "/images/teams/athletic-club.png",
+    "photoUrl": "/images/coaches/edin-terzic-13491.png",
+    "marketValue": 6900000
+  },
+  {
+    "id": "c5",
+    "apiFootballId": 21839,
+    "name": "Iñigo Pérez Soto",
+    "teamName": "Villarreal CF",
+    "teamShort": "VIL",
+    "teamLogoUrl": "/images/teams/villarreal-cf.png",
+    "photoUrl": "/images/coaches/inigo-perez-soto-21839.png",
+    "marketValue": 6500000
+  },
+  {
+    "id": "c6",
+    "apiFootballId": 3,
+    "name": "Manuel Luis Pellegrini Ripamonti",
+    "teamName": "Real Betis",
+    "teamShort": "BET",
+    "teamLogoUrl": "/images/teams/real-betis.png",
+    "photoUrl": "/images/coaches/manuel-luis-pellegrini-ripamonti-3.png",
+    "marketValue": 6200000
+  },
+  {
+    "id": "c7",
+    "apiFootballId": 7611,
+    "name": "Pellegrino Matarazzo",
+    "teamName": "Real Sociedad",
+    "teamShort": "RSO",
+    "teamLogoUrl": "/images/teams/real-sociedad.png",
+    "photoUrl": "/images/coaches/pellegrino-matarazzo-7611.png",
+    "marketValue": 5900000
+  },
+  {
+    "id": "c8",
+    "apiFootballId": 45,
+    "name": "Luis García Plaza",
+    "teamName": "Sevilla FC",
+    "teamShort": "SEV",
+    "teamLogoUrl": "/images/teams/sevilla-fc.png",
+    "photoUrl": "/images/coaches/luis-garcia-plaza-45.png",
+    "marketValue": 5200000
+  },
+  {
+    "id": "c9",
+    "apiFootballId": 25640,
+    "name": "Claudio Giraldez",
+    "teamName": "RC Celta",
+    "teamShort": "CEL",
+    "teamLogoUrl": "/images/teams/rc-celta.png",
+    "photoUrl": null,
+    "marketValue": 5100000
+  },
+  {
+    "id": "c10",
+    "apiFootballId": 27707,
+    "name": "Javier Aguirre",
+    "teamName": "Valencia CF",
+    "teamShort": "VAL",
+    "teamLogoUrl": "/images/teams/valencia-cf.png",
+    "photoUrl": "/images/coaches/javier-aguirre-27707.png",
+    "marketValue": 5000000
+  },
+  {
+    "id": "c11",
+    "apiFootballId": 1588,
+    "name": "Jagoba Arrasate Elustondo",
+    "teamName": "CA Osasuna",
+    "teamShort": "OSA",
+    "teamLogoUrl": "/images/teams/ca-osasuna.png",
+    "photoUrl": "/images/coaches/jagoba-arrasate-elustondo-1588.png",
+    "marketValue": 4800000
+  },
+  {
+    "id": "c12",
+    "apiFootballId": 1523,
+    "name": "Beñat San José Gil",
+    "teamName": "Rayo Vallecano",
+    "teamShort": "RAY",
+    "teamLogoUrl": "/images/teams/rayo-vallecano.png",
+    "photoUrl": "/images/coaches/benat-san-jose-gil-1523.png",
+    "marketValue": 4900000
+  },
+  {
+    "id": "c13",
+    "apiFootballId": 1596,
+    "name": "José Bordalás Jiménez",
+    "teamName": "Getafe CF",
+    "teamShort": "GET",
+    "teamLogoUrl": "/images/teams/getafe-cf.png",
+    "photoUrl": "/images/coaches/jose-bordalas-jimenez-1596.png",
+    "marketValue": 4700000
+  },
+  {
+    "id": "c14",
+    "apiFootballId": 21,
+    "name": "Enrique Sánchez Flores",
+    "teamName": "Deportivo Alavés",
+    "teamShort": "ALA",
+    "teamLogoUrl": "/images/teams/deportivo-alaves.png",
+    "photoUrl": "/images/coaches/enrique-sanchez-flores-21.png",
+    "marketValue": 4400000
+  },
+  {
+    "id": "c15",
+    "apiFootballId": 13843,
+    "name": "Eder Sarabia Armesto",
+    "teamName": "RCD Espanyol",
+    "teamShort": "ESP",
+    "teamLogoUrl": "/images/teams/rcd-espanyol.png",
+    "photoUrl": "/images/coaches/eder-sarabia-armesto-13843.png",
+    "marketValue": 4500000
+  },
+  {
+    "id": "c16",
+    "apiFootballId": 1104,
+    "name": "Luís Manuel Ferreira de Castro",
+    "teamName": "Levante UD",
+    "teamShort": "LEV",
+    "teamLogoUrl": "/images/teams/levante-ud.png",
+    "photoUrl": "/images/coaches/luis-manuel-ferreira-de-castro-1104.png",
+    "marketValue": 4200000
+  },
+  {
+    "id": "c17",
+    "apiFootballId": 25742,
+    "name": "Martin Anselmi",
+    "teamName": "Elche CF",
+    "teamShort": "ELC",
+    "teamLogoUrl": "/images/teams/elche-cf.png",
+    "photoUrl": "/images/coaches/martin-anselmi-25742.png",
+    "marketValue": 4100000
+  },
+  {
+    "id": "c18",
+    "apiFootballId": 26018,
+    "name": "Antonio Hidalgo",
+    "teamName": "Deportivo de La Coruña",
+    "teamShort": "DEP",
+    "teamLogoUrl": "/images/teams/deportivo-de-la-coruna.png",
+    "photoUrl": "/images/coaches/antonio-hidalgo-26018.png",
+    "marketValue": 4000000
+  },
+  {
+    "id": "c19",
+    "apiFootballId": 7016,
+    "name": "Juan Francisco Funes Arjona",
+    "teamName": "Málaga CF",
+    "teamShort": "MAL",
+    "teamLogoUrl": "/images/teams/malaga-cf.png",
+    "photoUrl": null,
+    "marketValue": 3900000
+  },
+  {
+    "id": "c20",
+    "apiFootballId": 26030,
+    "name": "Jose Lopez",
+    "teamName": "Racing de Santander",
+    "teamShort": "RAC",
+    "teamLogoUrl": "/images/teams/racing-de-santander.png",
+    "photoUrl": null,
+    "marketValue": 4100000
+  }
+]
