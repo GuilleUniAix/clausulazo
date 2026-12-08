@@ -94,6 +94,7 @@ export async function loadRealLeagueStateAction(
     { data: ownership },
     { data: draftRow },
     { data: draftPicks },
+    { data: allMatchStats },
   ] = await Promise.all([
     admin.from("league_settings").select("*").eq("league_id", leagueId).maybeSingle(),
     admin
@@ -136,6 +137,7 @@ export async function loadRealLeagueStateAction(
     admin.from("ownership_history").select("*").eq("league_id", leagueId),
     admin.from("draft_state").select("*").eq("league_id", leagueId).maybeSingle(),
     admin.from("draft_picks").select("*").eq("league_id", leagueId).order("pick_number", { ascending: true }),
+    admin.from("player_match_stats").select("*"),
   ]);
 
   const teamById = new Map((teams ?? []).map((t) => [t.id, t]));
@@ -334,14 +336,33 @@ export async function loadRealLeagueStateAction(
       createdAt: o.created_at,
       expiresAt: o.expires_at,
     })),
-    matchdays: (matchdays ?? []).map((m) => ({
-      id: m.id,
-      roundNumber: m.round_number,
-      startTime: m.start_time,
-      status: m.status,
-      isPlayoff: Boolean(m.is_playoff),
-      statsByPlayer: {},
-    })),
+    matchdays: (matchdays ?? []).map((m) => {
+      const statsByPlayer: LeagueState["matchdays"][number]["statsByPlayer"] = {};
+      for (const s of allMatchStats ?? []) {
+        if (s.round_number !== m.round_number) continue;
+        statsByPlayer[s.player_id] = {
+          playerId: s.player_id,
+          minutesPlayed: Number(s.minutes_played ?? 0),
+          rating: Number(s.rating ?? 0),
+          goals: Number(s.goals ?? 0),
+          assists: Number(s.assists ?? 0),
+          cleanSheet: Boolean(s.clean_sheet),
+          yellowCard: Boolean(s.yellow_card),
+          redCard: Boolean(s.red_card),
+          ownGoal: Boolean(s.own_goal),
+          teamWonRealMatch: Boolean(s.team_won_real_match),
+          points: Number(s.base_points ?? 0),
+        };
+      }
+      return {
+        id: m.id,
+        roundNumber: m.round_number,
+        startTime: m.start_time,
+        status: m.status,
+        isPlayoff: Boolean(m.is_playoff),
+        statsByPlayer,
+      };
+    }),
     fixtures: (fixtures ?? []).map((f) => ({
       id: f.id,
       matchdayId: f.matchday_id,

@@ -188,7 +188,11 @@ export function getPlayoffClauseBlockReason(
 }
 
 /**
- * Sección 4.2: Sistema de Puntuación por Jornada (Estilo Sofascore/Mister)
+ * Sistema de Puntuación por Jornada (Escala Sofascore 0.2 = 1 punto desde 6.0):
+ * - Base: (rating - 6.0) / 0.2 sin límite superior
+ * - Goles: DEL +3, MED +4, DEF/POR +5
+ * - Roja: -4
+ * - Resto (amarillas, asistencias, portería a cero): sin suma ni penalización extra
  */
 export function calculateMatchdayPoints(
   position: Position,
@@ -196,26 +200,18 @@ export function calculateMatchdayPoints(
 ): number {
   if (stat.minutesPlayed <= 0) return 0;
 
-  let base = Math.round((stat.rating - 5.0) * 2);
-  if (stat.minutesPlayed > 15 && base < 0) {
-    base = 0;
-  }
+  const base = Math.round((stat.rating - 6.0) * 5);
 
   let goalBonus = 0;
   if (stat.goals > 0) {
-    if (position === "FWD") goalBonus = stat.goals * 4;
-    else if (position === "MID") goalBonus = stat.goals * 5;
-    else goalBonus = stat.goals * 6; // GK or DEF
+    if (position === "FWD") goalBonus = stat.goals * 3;
+    else if (position === "MID") goalBonus = stat.goals * 4;
+    else goalBonus = stat.goals * 5; // DEF o GK
   }
 
-  const assistBonus = stat.assists * 3;
-  const cleanSheetBonus =
-    stat.cleanSheet && (position === "GK" || position === "DEF") && stat.minutesPlayed >= 60 ? 3 : 0;
+  const redCardPenalty = stat.redCard ? -4 : 0;
 
-  const cardsAndErrors =
-    (stat.yellowCard ? -1 : 0) + (stat.redCard ? -3 : 0) + (stat.ownGoal ? -2 : 0);
-
-  return base + goalBonus + assistBonus + cleanSheetBonus + cardsAndErrors;
+  return base + goalBonus + redCardPenalty;
 }
 
 /**

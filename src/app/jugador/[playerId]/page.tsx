@@ -22,6 +22,12 @@ import { PlayerAvatar } from "@/components/ui/player-avatar";
 import { PointsPill } from "@/components/ui/points-badge";
 import { PriceChart } from "@/components/ui/price-chart";
 import { ClausulazoModal } from "@/components/modals/clausulazo-modal";
+import {
+  FootballBootIcon,
+  MatchCardIcon,
+  MatchStatIcons,
+  SoccerBallIcon,
+} from "@/components/ui/match-stat-icons";
 
 export default function PlayerDetailPage() {
   const params = useParams<{ playerId: string }>();
@@ -268,11 +274,17 @@ export default function PlayerDetailPage() {
               </p>
             </div>
             <div className="rounded border border-slate-100 bg-slate-50 p-3">
-              <p className="text-[11px] text-slate-500">Goles en Liga</p>
+              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <SoccerBallIcon className="h-3.5 w-3.5" />
+                Goles en Liga
+              </p>
               <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">{stats.goals}</p>
             </div>
             <div className="rounded border border-slate-100 bg-slate-50 p-3">
-              <p className="text-[11px] text-slate-500">Asistencias</p>
+              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <FootballBootIcon className="h-3.5 w-3.5" />
+                Asistencias
+              </p>
               <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
                 {stats.assists}
               </p>
@@ -287,23 +299,55 @@ export default function PlayerDetailPage() {
               </p>
             </div>
             <div className="rounded border border-slate-100 bg-slate-50 p-3">
-              <p className="text-[11px] text-slate-500">
-                {player.position === "GK" || player.position === "DEF"
-                  ? "Porterías a cero"
-                  : "Tarjetas (A / R)"}
+              <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <MatchCardIcon color="yellow" className="h-3 w-2.5" />
+                <MatchCardIcon color="red" className="h-3 w-2.5" />
+                Tarjetas (A / R)
               </p>
               <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
-                {player.position === "GK" || player.position === "DEF"
-                  ? stats.cleanSheets
-                  : `${stats.yellowCards} / ${stats.redCards}`}
+                {stats.yellowCards} / {stats.redCards}
               </p>
             </div>
           </div>
-          {(player.position === "GK" || player.position === "DEF") && (
-            <p className="mt-3 text-[11px] text-slate-500 tabular-nums">
-              Tarjetas acumuladas: {stats.yellowCards} amarillas · {stats.redCards} rojas
-            </p>
-          )}
+
+          {/* Desglose por jornada con iconos */}
+          {(() => {
+            const roundBreakdown = state.matchdays
+              .filter((m) => m.statsByPlayer[player.id])
+              .sort((a, b) => b.roundNumber - a.roundNumber);
+            if (roundBreakdown.length === 0) return null;
+            return (
+              <div className="mt-4 border-t border-slate-100 pt-3 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Desglose por jornada
+                </p>
+                <div className="divide-y divide-slate-100 rounded border border-slate-200 bg-white">
+                  {roundBreakdown.map((md) => {
+                    const st = md.statsByPlayer[player.id];
+                    return (
+                      <div
+                        key={md.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-700 tabular-nums">
+                            J{md.roundNumber}
+                          </span>
+                          <span className="text-[11px] text-slate-500 tabular-nums">
+                            {st.minutesPlayed > 0
+                              ? `${st.minutesPlayed}' · Nota ${st.rating.toFixed(1)}`
+                              : "Sin jugar"}
+                          </span>
+                          <MatchStatIcons stat={st} />
+                        </div>
+                        <PointsPill points={st.points} size="sm" />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white p-5 lg:col-span-7">

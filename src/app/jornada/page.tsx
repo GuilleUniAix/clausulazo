@@ -7,6 +7,7 @@ import { useLeague } from "@/store/league-store";
 import { PositionBadge } from "@/components/ui/position-badge";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { PointsPill } from "@/components/ui/points-badge";
+import { MatchStatIcons } from "@/components/ui/match-stat-icons";
 import { formatFantasyScore } from "@/lib/rules";
 
 export default function JornadaPage() {
@@ -84,15 +85,11 @@ export default function JornadaPage() {
                   {pl.shortName}
                 </Link>
                 {stat && (
-                  <span className="text-[10px] text-slate-500 tabular-nums">
-                    {stat.minutesPlayed > 0 ? `Nota ${stat.rating.toFixed(1)}` : "Sin jugar"}
-                    {stat.goals > 0 ? ` · ${stat.goals}G` : ""}
-                    {stat.assists > 0 ? ` · ${stat.assists}A` : ""}
-                    {stat.cleanSheet && (pl.position === "GK" || pl.position === "DEF") && stat.minutesPlayed >= 60
-                      ? " · P.Cero"
-                      : ""}
-                    {stat.yellowCard ? " · TA" : ""}
-                    {stat.redCard ? " · TR" : ""}
+                  <span className="inline-flex items-center gap-1.5 text-[10px] text-slate-500 tabular-nums">
+                    <span>
+                      {stat.minutesPlayed > 0 ? `Nota ${stat.rating.toFixed(1)}` : "Sin jugar"}
+                    </span>
+                    <MatchStatIcons stat={stat} />
                   </span>
                 )}
               </div>
