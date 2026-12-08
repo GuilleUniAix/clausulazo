@@ -638,3 +638,71 @@ export async function toggleWatchlistAction(
   });
   return { ok: true, watched: true };
 }
+
+export async function sendSaleOfferAction(
+  leagueId: string,
+  playerId: string,
+  offerAmount: number
+): Promise<{ ok: boolean; message: string }> {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return { ok: false, message: "Sesión no iniciada." };
+  if (offerAmount <= 0) return { ok: false, message: "Introduce una oferta válida." };
+
+  const admin = createSupabaseAdminClient();
+  const { data: entry } = await admin
+    .from("rosters")
+    .select("id, user_id, is_listed_for_sale, players(short_name, market_value, manual_market_value)")
+    .eq("league_id", leagueId)
+    .eq("player_id", playerId)
+    .single();
+
+  if (!entry || !entry.is_listed_for_sale) {
+    return { ok: false, message: "Este jugador ya no está en venta." };
+  }
+  if (entry.user_id === userId) {
+    return { ok: false, message: "No puedes ofertar por tu propio jugador." };
+  }
+
+  const pl = Array.isArray(entry.players) ? entry.players[0] : entry.players;
+  const nowIso = new Date().toISOString();
+
+  // Actualizar oferta pendiente previa del mismo comprador si ya existe, o crear una nueva
+  const { data: existing } = await admin
+    .from("clause_attempts_offers")
+    .select("id")
+    .eq("league_id", leagueId)
+    .eq("target_type", "player")
+    .eq("from_user_id", userId)
+    .eq("to_user_id", entry.user_id)
+    .eq("player_id", playerId)
+    .eq("status", "pending")
+    .maybeSingle();
+
+  if (existing) {
+    await admin
+      .from("clause_attempts_offers")
+      .update({
+        offer_amount: Math.round(offerAmount),
+        expires_at: addHours(nowIso, 24),
+      })
+      .eq("id", existing.id);
+  } else {
+    await admin.from("clause_attempts_offers").insert({
+      league_id: leagueId,
+      target_type: "player",
+      from_user_id: userId,
+      to_user_id: entry.user_id,
+      player_id: playerId,
+      offer_amount: Math.round(offerAmount),
+      commission_paid: 0,
+      seller_compensation: 0,
+      status: "pending",
+      expires_at: addHours(nowIso, 24),
+    });
+  }
+
+  return {
+    ok: true,
+    message: `Oferta de ${formatEuros(offerAmount)} enviada por ${pl?.short_name ?? "jugador"}. El propietario podrá aceptarla o rechazarla.`,
+  };
+}

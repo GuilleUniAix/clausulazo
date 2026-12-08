@@ -35,12 +35,19 @@ export default function MercadoPage() {
     cancelMarketBid,
     placeCoachMarketBid,
     cancelCoachMarketBid,
+    toggleListPlayerForSale,
+    acceptComputerOffer,
+    sendSaleOffer,
+    respondToOffer,
     toggleWatchlist,
     toggleCoachWatchlist,
   } = useLeague();
 
-  const [tab, setTab] = useState<"free" | "rivals" | "coaches" | "search" | "watchlist">("free");
+  const [tab, setTab] = useState<
+    "free" | "for_sale" | "my_sales" | "rivals" | "coaches" | "search" | "watchlist"
+  >("free");
   const [bidInputs, setBidInputs] = useState<Record<string, string>>({});
+  const [saleOfferInputs, setSaleOfferInputs] = useState<Record<string, string>>({});
   const [coachBidInputs, setCoachBidInputs] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -80,6 +87,25 @@ export default function MercadoPage() {
   const rosterByPlayerId = useMemo(
     () => new Map(state.rosters.map((r) => [r.playerId, r])),
     [state.rosters]
+  );
+
+  const forSaleEntries = useMemo(() => {
+    return state.rosters
+      .filter((r) => r.isListedForSale)
+      .map((r) => ({
+        entry: r,
+        player: playerMap.get(r.playerId),
+        owner: profileMap.get(r.userId),
+      }))
+      .filter((x): x is { entry: RosterEntry; player: Player; owner: Profile } =>
+        Boolean(x.player && x.owner)
+      )
+      .sort((a, b) => b.player.marketValue - a.player.marketValue);
+  }, [state.rosters, playerMap, profileMap]);
+
+  const myForSaleEntries = useMemo(
+    () => forSaleEntries.filter((x) => x.entry.userId === activeUser.id),
+    [forSaleEntries, activeUser.id]
   );
 
   const myBidsByListing = useMemo(() => {
@@ -182,6 +208,24 @@ export default function MercadoPage() {
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             Mercado ({state.marketListings.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("for_sale")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold ${
+              tab === "for_sale" ? "bg-[#14532D] text-white" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            En venta ({forSaleEntries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("my_sales")}
+            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold ${
+              tab === "my_sales" ? "bg-amber-600 text-white" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Mis ventas ({myForSaleEntries.length})
           </button>
           <button
             type="button"
@@ -380,6 +424,198 @@ export default function MercadoPage() {
           )}
         </section>
       )}
+
+      {/* TAB 1b / 1c: EN VENTA (TODOS) Y MIS VENTAS */}
+      {(tab === "for_sale" || tab === "my_sales") && (() => {
+        const list = tab === "my_sales" ? myForSaleEntries : forSaleEntries;
+        return (
+          <section className="rounded-lg border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 text-xs text-slate-600">
+              <span>
+                {tab === "my_sales"
+                  ? "Tus jugadores puestos en venta. Acepta la oferta de La Máquina (±5%) tras el cambio de mercado o cualquier oferta de un rival."
+                  : "Jugadores puestos en venta por los mánagers de la liga. Puedes enviarles ofertas sin comisión."}
+              </span>
+              <span className="font-semibold text-slate-800 tabular-nums">
+                {list.length} jugador(es)
+              </span>
+            </div>
+
+            {list.length === 0 ? (
+              <p className="p-8 text-center text-xs text-slate-500">
+                {tab === "my_sales"
+                  ? "No tienes ningún jugador en venta ahora mismo. Puedes poner jugadores en venta desde Mi Equipo."
+                  : "Ningún mánager ha puesto jugadores en venta todavía."}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {list.map(({ entry, player, owner }) => {
+                  const isMine = entry.userId === activeUser.id;
+                  const defaultOffer = (player.marketValue / 1_000_000).toFixed(2);
+                  const inputVal = saleOfferInputs[player.id] ?? defaultOffer;
+                  const pendingOffers = state.clauseOffers.filter(
+                    (o) =>
+                      o.status === "pending" &&
+                      o.targetType !== "coach" &&
+                      o.playerId === player.id &&
+                      o.toUserId === activeUser.id
+                  );
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 text-xs hover:bg-slate-50/70"
+                    >
+                      <div className="flex items-center gap-3 min-w-[220px]">
+                        <PositionBadge position={player.position} compact />
+                        <PlayerAvatar
+                          photoUrl={player.photoUrl}
+                          name={player.name}
+                          teamShort={player.teamShort}
+                          teamLogoUrl={player.teamLogoUrl}
+                          teamName={player.teamName}
+                          size="sm"
+                          showCrest
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/jugador/${player.id}`}
+                            className="font-semibold text-slate-900 hover:text-[#14532D] hover:underline"
+                          >
+                            {player.name}
+                          </Link>
+                          <p className="text-[11px] text-slate-500">
+                            {player.teamName} · Dueño:{" "}
+                            <strong className="text-slate-700">
+                              {isMine ? "Tú" : `${owner.teamName} (${owner.username})`}
+                            </strong>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <p className="text-[10px] uppercase tracking-wider text-slate-400">Valor</p>
+                          <p className="font-bold text-slate-900 tabular-nums">
+                            {formatEuros(player.marketValue)}
+                          </p>
+                        </div>
+
+                        {isMine ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {entry.computerOfferAmount ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = acceptComputerOffer(player.id);
+                                  setFeedback({ ok: res.ok, text: res.message });
+                                }}
+                                className="rounded bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1B4332] tabular-nums"
+                              >
+                                Aceptar Máquina ({formatEuros(entry.computerOfferAmount)})
+                              </button>
+                            ) : (
+                              <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-500">
+                                Oferta Máquina (±5%) en próx. mercado
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = toggleListPlayerForSale(player.id);
+                                setFeedback({ ok: res.ok, text: res.message });
+                              }}
+                              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              Retirar
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              step="0.1"
+                              min="0.5"
+                              value={inputVal}
+                              onChange={(e) =>
+                                setSaleOfferInputs((prev) => ({
+                                  ...prev,
+                                  [player.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 rounded border border-slate-300 px-2 py-1 text-right text-xs font-semibold tabular-nums focus:border-[#14532D] focus:outline-none"
+                            />
+                            <span className="text-[11px] text-slate-500">M€</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const amount =
+                                  Math.round(parseFloat(inputVal.replace(",", ".")) * 1_000_000) ||
+                                  0;
+                                const res = sendSaleOffer(player.id, amount);
+                                setFeedback({ ok: res.ok, text: res.message });
+                              }}
+                              className="rounded bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1B4332]"
+                            >
+                              Ofertar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {isMine && pendingOffers.length > 0 && (
+                        <div className="w-full rounded border border-amber-200 bg-amber-50/70 p-2.5 space-y-1.5">
+                          <p className="text-[11px] font-semibold text-amber-900">
+                            Ofertas de rivales ({pendingOffers.length}):
+                          </p>
+                          {pendingOffers.map((of) => {
+                            const buyer = profileMap.get(of.fromUserId);
+                            return (
+                              <div
+                                key={of.id}
+                                className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="text-slate-800">
+                                  <strong>{buyer?.username ?? "Rival"}</strong> ofrece{" "}
+                                  <strong className="text-[#14532D] tabular-nums">
+                                    {formatEuros(of.offerAmount)}
+                                  </strong>
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = respondToOffer(of.id, true);
+                                      setFeedback({ ok: res.ok, text: res.message });
+                                    }}
+                                    className="rounded bg-[#14532D] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1B4332]"
+                                  >
+                                    Aceptar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = respondToOffer(of.id, false);
+                                      setFeedback({ ok: res.ok, text: res.message });
+                                    }}
+                                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Rechazar
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* TAB 2: RIVALES */}
       {tab === "rivals" && (

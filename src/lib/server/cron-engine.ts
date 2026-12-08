@@ -312,6 +312,25 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
       resolvedCoachTransfers += 1;
     }
 
+    // 3b. Generar ofertas de La Máquina (±5% del valor de mercado) para jugadores puestos en venta
+    const { data: listedForSale } = await admin
+      .from("rosters")
+      .select("id, players(market_value, manual_market_value)")
+      .eq("league_id", league.id)
+      .eq("is_listed_for_sale", true);
+
+    for (const item of listedForSale ?? []) {
+      const pl = Array.isArray(item.players) ? item.players[0] : item.players;
+      const baseVal = Number(pl?.manual_market_value ?? pl?.market_value ?? 500_000);
+      // Oferta aleatoria entre -5% y +5% del valor de mercado (redondeado a 10.000€)
+      const factor = 0.95 + Math.random() * 0.1;
+      const machineOffer = Math.max(500_000, Math.round((baseVal * factor) / 10_000) * 10_000);
+      await admin
+        .from("rosters")
+        .update({ computer_offer_amount: machineOffer })
+        .eq("id", item.id);
+    }
+
     // 4. Renovar mercado diario (N jugadores configurables + 3 entrenadores libres)
     await admin.from("market_listings").delete().eq("league_id", league.id);
     await admin.from("coach_market_listings").delete().eq("league_id", league.id);

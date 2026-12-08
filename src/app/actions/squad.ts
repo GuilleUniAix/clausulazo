@@ -402,3 +402,149 @@ export async function releaseCoachAction(
 
   return { ok: true, message: `${c?.name ?? "Entrenador"} liberado (+${formatEuros(refund)}).` };
 }
+
+export async function toggleListPlayerForSaleAction(
+  leagueId: string,
+  playerId: string,
+  askingPrice?: number
+): Promise<{ ok: boolean; listed: boolean; message: string }> {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return { ok: false, listed: false, message: "Sesión no iniciada." };
+
+  const admin = createSupabaseAdminClient();
+  const { data: entry } = await admin
+    .from("rosters")
+    .select("id, is_listed_for_sale, players(short_name, market_value, manual_market_value)")
+    .eq("league_id", leagueId)
+    .eq("user_id", userId)
+    .eq("player_id", playerId)
+    .single();
+
+  if (!entry) return { ok: false, listed: false, message: "Jugador no encontrado en tu plantilla." };
+
+  const pl = Array.isArray(entry.players) ? entry.players[0] : entry.players;
+  const mv = Number(pl?.manual_market_value ?? pl?.market_value ?? 1_000_000);
+
+  if (entry.is_listed_for_sale) {
+    await admin
+      .from("rosters")
+      .update({
+        is_listed_for_sale: false,
+        asking_price: null,
+        listed_for_sale_at: null,
+        computer_offer_amount: null,
+      })
+      .eq("id", entry.id);
+
+    return {
+      ok: true,
+      listed: false,
+      message: `${pl?.short_name ?? "Jugador"} retirado del mercado de ventas.`,
+    };
+  }
+
+  const price = Math.max(500_000, Math.round(askingPrice && askingPrice > 0 ? askingPrice : mv));
+  const { error } = await admin
+    .from("rosters")
+    .update({
+      is_listed_for_sale: true,
+      asking_price: price,
+      listed_for_sale_at: new Date().toISOString(),
+      computer_offer_amount: null,
+    })
+    .eq("id", entry.id);
+
+  if (error) {
+    return {
+      ok: false,
+      listed: false,
+      message: `Error al poner en venta (ejecuta 0005_player_sales.sql en Supabase): ${error.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    listed: true,
+    message: `${pl?.short_name ?? "Jugador"} puesto en venta. Los rivales pueden enviarte ofertas y en el próximo mercado La Máquina te hará una oferta (±5%).`,
+  };
+}
+
+export async function acceptComputerOfferAction(
+  leagueId: string,
+  playerId: string
+): Promise<{ ok: boolean; message: string }> {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return { ok: false, message: "Sesión no iniciada." };
+
+  const admin = createSupabaseAdminClient();
+  const [{ data: entry }, { data: finance }, { data: league }, { data: profile }] =
+    await Promise.all([
+      admin
+        .from("rosters")
+        .select("id, is_listed_for_sale, computer_offer_amount, players(short_name)")
+        .eq("league_id", leagueId)
+        .eq("user_id", userId)
+        .eq("player_id", playerId)
+        .single(),
+      admin
+        .from("league_member_finances")
+        .select("member_id, budget")
+        .eq("league_id", leagueId)
+        .eq("user_id", userId)
+        .single(),
+      admin.from("leagues").select("current_round").eq("id", leagueId).single(),
+      admin.from("profiles").select("username").eq("id", userId).single(),
+    ]);
+
+  if (!entry || !finance) return { ok: false, message: "Jugador no encontrado." };
+  if (!entry.is_listed_for_sale || !entry.computer_offer_amount) {
+    return {
+      ok: false,
+      message: "Todavía no tienes oferta de La Máquina. Llegará en la próxima renovación del mercado.",
+    };
+  }
+
+  const offerAmount = Number(entry.computer_offer_amount);
+  const pl = Array.isArray(entry.players) ? entry.players[0] : entry.players;
+
+  await admin.from("rosters").delete().eq("id", entry.id);
+  await admin
+    .from("league_member_finances")
+    .update({ budget: Number(finance.budget) + offerAmount })
+    .eq("member_id", finance.member_id);
+
+  await admin
+    .from("ownership_history")
+    .update({ released_at_round: league?.current_round ?? 1 })
+    .eq("league_id", leagueId)
+    .eq("player_id", playerId)
+    .eq("user_id", userId)
+    .is("released_at_round", null);
+
+  await admin
+    .from("league_members")
+    .update({ captain_player_id: null })
+    .eq("league_id", leagueId)
+    .eq("user_id", userId)
+    .eq("captain_player_id", playerId);
+
+  await admin
+    .from("league_members")
+    .update({ active_bench_player_id: null })
+    .eq("league_id", leagueId)
+    .eq("user_id", userId)
+    .eq("active_bench_player_id", playerId);
+
+  await admin.from("activity_events").insert({
+    league_id: leagueId,
+    event_type: "market",
+    title: `Venta a La Máquina: ${pl?.short_name ?? "Jugador"}`,
+    description: `${profile?.username ?? "Mánager"} aceptó la oferta de La Máquina por ${pl?.short_name ?? "jugador"} (${formatEuros(offerAmount)}).`,
+    amount: offerAmount,
+  });
+
+  return {
+    ok: true,
+    message: `${pl?.short_name ?? "Jugador"} vendido a La Máquina por ${formatEuros(offerAmount)}.`,
+  };
+}

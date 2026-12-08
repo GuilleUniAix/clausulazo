@@ -124,6 +124,10 @@ export interface RosterEntry {
   clauseLockedUntil: string | null; // ISO date string
   isPlayoffProtected: boolean;
   secretClause: number; // Never rendered for rival teams
+  isListedForSale?: boolean;
+  askingPrice?: number | null;
+  listedForSaleAt?: string | null;
+  computerOfferAmount?: number | null;
 }
 
 export interface MarketListing {

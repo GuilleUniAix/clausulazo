@@ -320,6 +320,11 @@ export async function loadRealLeagueStateAction(
       isPlayoffProtected: Boolean(r.is_playoff_protected),
       // PRIVACIDAD ESTRICTA: 0 para rivales, solo el propietario ve su cláusula
       secretClause: r.user_id === user.id ? mySecretMap.get(r.id) ?? 0 : 0,
+      isListedForSale: Boolean(r.is_listed_for_sale),
+      askingPrice: r.asking_price ? Number(r.asking_price) : null,
+      listedForSaleAt: r.listed_for_sale_at ?? null,
+      computerOfferAmount:
+        r.user_id === user.id && r.computer_offer_amount ? Number(r.computer_offer_amount) : null,
     })),
     coaches: mappedCoaches,
     coachRosters: (coachRosters ?? []).map((cr) => ({

@@ -35,7 +35,7 @@ export default function EquipoPage() {
     setCaptain,
     setActiveBench,
     raiseClause,
-    sellPlayerToMarket,
+    toggleListPlayerForSale,
     togglePlayoffLock,
     releaseCoach,
     raiseCoachClause,
@@ -508,12 +508,20 @@ export default function EquipoPage() {
                         )}
                         <button
                           type="button"
-                          onClick={() => notify(sellPlayerToMarket(p.id))}
-                          title="Vender al mercado libre por su valor actual"
-                          className="inline-flex items-center gap-1 rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                          onClick={() => notify(toggleListPlayerForSale(p.id))}
+                          title={
+                            r.isListedForSale
+                              ? "Retirar jugador del mercado de ventas"
+                              : "Poner en venta (recibirás ofertas de rivales y de La Máquina ±5%)"
+                          }
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
+                            r.isListedForSale
+                              ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                              : "border-red-200 bg-white text-red-700 hover:bg-red-50"
+                          }`}
                         >
                           <UserMinus className="h-3 w-3" />
-                          Vender
+                          {r.isListedForSale ? "En venta" : "Poner en venta"}
                         </button>
                       </div>
                     </td>

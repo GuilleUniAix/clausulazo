@@ -58,12 +58,14 @@ import {
   updateRealLeagueSettingsAction,
 } from "@/app/actions/league-loader";
 import {
+  acceptComputerOfferAction,
   raiseClauseAction,
   releaseCoachAction,
   sellPlayerAction,
   setActiveBenchAction,
   setCaptainAction,
   toggleLineupPlayerAction,
+  toggleListPlayerForSaleAction,
   updateFormationAction,
 } from "@/app/actions/squad";
 import {
@@ -73,6 +75,7 @@ import {
   placeCoachMarketBidAction,
   placeMarketBidAction,
   respondToOfferAction,
+  sendSaleOfferAction,
   toggleWatchlistAction,
 } from "@/app/actions/market";
 import {
@@ -146,6 +149,9 @@ interface LeagueContextValue {
   setActiveBench: (playerId: string | null) => ActionResult;
   raiseClause: (playerId: string, increaseAmount: number) => ActionResult;
   sellPlayerToMarket: (playerId: string) => ActionResult;
+  toggleListPlayerForSale: (playerId: string, askingPrice?: number) => ActionResult;
+  acceptComputerOffer: (playerId: string) => ActionResult;
+  sendSaleOffer: (playerId: string, amount: number) => ActionResult;
   togglePlayoffLock: (playerId: string) => ActionResult;
   // Coaches
   placeCoachMarketBid: (coachId: string, amount: number) => ActionResult;
@@ -800,6 +806,82 @@ export function LeagueProvider({ children }: { children: React.ReactNode }) {
       void sellPlayerAction(state.id, playerId).then(() => refreshFromSupabase(state.id));
     }
     return { ok: true, message: `${player.shortName} vendido por ${formatEuros(player.marketValue)}.` };
+  };
+
+  const toggleListPlayerForSale = (playerId: string, askingPrice?: number): ActionResult => {
+    const entry = state.rosters.find((r) => r.userId === state.activeUserId && r.playerId === playerId);
+    const player = playerMap.get(playerId);
+    if (!entry || !player) return { ok: false, message: "Jugador no encontrado en tu plantilla." };
+
+    const willList = !entry.isListedForSale;
+    const price = askingPrice && askingPrice > 0 ? askingPrice : player.marketValue;
+    updateActiveLeague((prev) => ({
+      ...prev,
+      rosters: prev.rosters.map((r) =>
+        r.id === entry.id
+          ? {
+              ...r,
+              isListedForSale: willList,
+              askingPrice: willList ? price : null,
+              listedForSaleAt: willList ? prev.simulatedDate : null,
+              computerOfferAmount: null,
+            }
+          : r
+      ),
+    }));
+    if (mode === "supabase") {
+      void toggleListPlayerForSaleAction(state.id, playerId, askingPrice).then(() =>
+        refreshFromSupabase(state.id)
+      );
+    }
+    return {
+      ok: true,
+      message: willList
+        ? `${player.shortName} puesto en venta. Recibirás oferta de La Máquina (±5%) en el próximo mercado.`
+        : `${player.shortName} retirado de la venta.`,
+    };
+  };
+
+  const acceptComputerOffer = (playerId: string): ActionResult => {
+    const entry = state.rosters.find((r) => r.userId === state.activeUserId && r.playerId === playerId);
+    const player = playerMap.get(playerId);
+    if (!entry || !player || !entry.computerOfferAmount) {
+      return { ok: false, message: "Aún no tienes oferta de La Máquina por este jugador." };
+    }
+    const offerAmount = entry.computerOfferAmount;
+    updateActiveLeague((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === prev.activeUserId ? { ...p, budget: p.budget + offerAmount } : p
+      ),
+      rosters: prev.rosters.filter((r) => r.id !== entry.id),
+    }));
+    if (mode === "supabase") {
+      void acceptComputerOfferAction(state.id, playerId).then(() => refreshFromSupabase(state.id));
+    }
+    return {
+      ok: true,
+      message: `${player.shortName} vendido a La Máquina por ${formatEuros(offerAmount)}.`,
+    };
+  };
+
+  const sendSaleOffer = (playerId: string, amount: number): ActionResult => {
+    if (amount <= 0) return { ok: false, message: "Introduce una oferta válida." };
+    const entry = state.rosters.find((r) => r.playerId === playerId && r.isListedForSale);
+    const player = playerMap.get(playerId);
+    if (!entry || !player) return { ok: false, message: "Este jugador no está en venta." };
+    if (entry.userId === state.activeUserId) {
+      return { ok: false, message: "No puedes ofertar por tu propio jugador." };
+    }
+    if (mode === "supabase") {
+      void sendSaleOfferAction(state.id, playerId, amount).then(() =>
+        refreshFromSupabase(state.id)
+      );
+    }
+    return {
+      ok: true,
+      message: `Oferta de ${formatEuros(amount)} enviada por ${player.shortName}.`,
+    };
   };
 
   const togglePlayoffLock = (playerId: string): ActionResult => {
@@ -2386,6 +2468,9 @@ export function LeagueProvider({ children }: { children: React.ReactNode }) {
     setActiveBench,
     raiseClause,
     sellPlayerToMarket,
+    toggleListPlayerForSale,
+    acceptComputerOffer,
+    sendSaleOffer,
     togglePlayoffLock,
     placeCoachMarketBid,
     cancelCoachMarketBid,
