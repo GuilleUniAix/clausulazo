@@ -510,18 +510,18 @@ export default function EquipoPage() {
                           type="button"
                           onClick={() => notify(toggleListPlayerForSale(p.id))}
                           title={
-                            r.isListedForSale
+                            entry.isListedForSale
                               ? "Retirar jugador del mercado de ventas"
                               : "Poner en venta (recibirás ofertas de rivales y de La Máquina ±5%)"
                           }
                           className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
-                            r.isListedForSale
+                            entry.isListedForSale
                               ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                               : "border-red-200 bg-white text-red-700 hover:bg-red-50"
                           }`}
                         >
                           <UserMinus className="h-3 w-3" />
-                          {r.isListedForSale ? "En venta" : "Poner en venta"}
+                          {entry.isListedForSale ? "En venta" : "Poner en venta"}
                         </button>
                       </div>
                     </td>
