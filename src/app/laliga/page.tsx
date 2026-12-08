@@ -9,8 +9,13 @@ import {
   MapPin,
   RefreshCw,
   Trophy,
+  X,
 } from "lucide-react";
-import type { LaLigaLiveResponse } from "@/app/api/laliga/route";
+import type { LaLigaLiveResponse, RealFixtureItem } from "@/app/api/laliga/route";
+import type { MatchSummaryResponse, MatchTeamBreakdown } from "@/app/api/laliga/match/[eventId]/route";
+import { PositionBadge } from "@/components/ui/position-badge";
+import { PointsPill } from "@/components/ui/points-badge";
+import { MatchStatIcons } from "@/components/ui/match-stat-icons";
 
 function formatKickoffDate(iso: string): string {
   const d = new Date(iso);
@@ -67,6 +72,23 @@ export default function LaLigaPage() {
   const [data, setData] = useState<LaLigaLiveResponse | null>(null);
   const [selectedRound, setSelectedRound] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeMatch, setActiveMatch] = useState<RealFixtureItem | null>(null);
+  const [matchSummary, setMatchSummary] = useState<MatchSummaryResponse | null>(null);
+  const [loadingMatch, setLoadingMatch] = useState(false);
+
+  const openMatchBreakdown = async (fx: RealFixtureItem) => {
+    setActiveMatch(fx);
+    setMatchSummary(null);
+    setLoadingMatch(true);
+    try {
+      const res = await fetch(`/api/laliga/match/${fx.id}`);
+      if (res.ok) {
+        setMatchSummary(await res.json());
+      }
+    } finally {
+      setLoadingMatch(false);
+    }
+  };
 
   const fetchLaLiga = useCallback(async (round?: number | null) => {
     setLoading(true);
@@ -191,7 +213,17 @@ export default function LaLigaPage() {
                   const showScore = isLive || isFinished;
 
                   return (
-                    <div key={fx.id} className="px-4 py-3 hover:bg-slate-50/70">
+                    <div
+                      key={fx.id}
+                      onClick={() => {
+                        if (showScore) void openMatchBreakdown(fx);
+                      }}
+                      className={`px-4 py-3 transition-colors ${
+                        showScore
+                          ? "cursor-pointer hover:bg-emerald-50/50"
+                          : "hover:bg-slate-50/70"
+                      }`}
+                    >
                       <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
                         <span className="inline-flex items-center gap-1 capitalize">
                           <Clock className="h-3 w-3" />
@@ -199,11 +231,11 @@ export default function LaLigaPage() {
                         </span>
                         {isLive ? (
                           <span className="rounded bg-red-100 px-1.5 py-0.5 font-bold text-red-700 tabular-nums">
-                            EN VIVO {fx.elapsed ? `${fx.elapsed}'` : ""}
+                            EN VIVO {fx.elapsed ? `${fx.elapsed}'` : ""} · Ver puntos
                           </span>
                         ) : isFinished ? (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">
-                            Final
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-[#14532D]">
+                            Final · Ver puntos →
                           </span>
                         ) : fx.venue ? (
                           <span className="inline-flex max-w-[160px] items-center gap-1 truncate">
@@ -368,6 +400,125 @@ export default function LaLigaPage() {
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {/* Modal de desglose de puntos de jugadores del partido */}
+      {activeMatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
+          onClick={() => setActiveMatch(null)}
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera del partido */}
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={activeMatch.home.logo}
+                    alt={activeMatch.home.name}
+                    className="h-6 w-6 object-contain"
+                  />
+                  <span className="text-sm font-bold text-slate-900">{activeMatch.home.name}</span>
+                </div>
+                <span className="rounded bg-[#14532D] px-2.5 py-0.5 text-sm font-bold text-white tabular-nums">
+                  {activeMatch.home.goals ?? 0} - {activeMatch.away.goals ?? 0}
+                </span>
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={activeMatch.away.logo}
+                    alt={activeMatch.away.name}
+                    className="h-6 w-6 object-contain"
+                  />
+                  <span className="text-sm font-bold text-slate-900">{activeMatch.away.name}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveMatch(null)}
+                aria-label="Cerrar"
+                className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Cuerpo scrollable con ambos equipos */}
+            <div className="overflow-y-auto p-4 sm:p-5">
+              {loadingMatch ? (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  Cargando desglose de puntos de los jugadores...
+                </p>
+              ) : !matchSummary?.ok || (!matchSummary.home && !matchSummary.away) ? (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  No hay estadísticas de jugadores disponibles para este partido todavía.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {([matchSummary.home, matchSummary.away].filter(Boolean) as MatchTeamBreakdown[]).map(
+                    (team) => (
+                      <div
+                        key={team.teamName}
+                        className="rounded-md border border-slate-200 bg-white overflow-hidden"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                          <div className="flex items-center gap-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={team.teamLogo}
+                              alt={team.teamName}
+                              className="h-5 w-5 object-contain"
+                            />
+                            <span className="text-xs font-bold text-slate-900">
+                              {team.teamName}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                            {team.players.length} jug.
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-slate-100">
+                          {team.players.map((p) => (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <PositionBadge position={p.position} compact />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate font-semibold text-slate-900">
+                                      {p.shortName}
+                                    </span>
+                                    {!p.starter && (
+                                      <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-slate-500">
+                                        Sup
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 tabular-nums">
+                                    <span>Nota {p.rating.toFixed(1)}</span>
+                                    <MatchStatIcons stat={p} />
+                                  </div>
+                                </div>
+                              </div>
+                              <PointsPill points={p.points} size="sm" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
