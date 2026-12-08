@@ -190,6 +190,54 @@ async function assignBalancedInitialSquad(
     user_id: userId,
     budget: cashBudget,
   });
+
+  // Si algún jugador asignado al nuevo mánager estaba publicado en el mercado actual,
+  // retirarlo del mercado y sustituirlo al instante por otro jugador libre de los 20 clubes
+  const assignedIds = chosen.map((c) => c.id);
+  if (assignedIds.length > 0) {
+    const { data: overlapping } = await admin
+      .from("market_listings")
+      .select("id, player_id, expires_at")
+      .eq("league_id", leagueId)
+      .in("player_id", assignedIds);
+
+    if (overlapping && overlapping.length > 0) {
+      await admin
+        .from("market_listings")
+        .delete()
+        .in(
+          "id",
+          overlapping.map((o) => o.id)
+        );
+
+      const [{ data: nowRostered }, { data: currentMarket }] = await Promise.all([
+        admin.from("rosters").select("player_id").eq("league_id", leagueId),
+        admin.from("market_listings").select("player_id").eq("league_id", leagueId),
+      ]);
+
+      const blockedSet = new Set([
+        ...(nowRostered ?? []).map((r) => r.player_id),
+        ...(currentMarket ?? []).map((m) => m.player_id),
+      ]);
+
+      const replacements = free
+        .filter((p) => !blockedSet.has(p.id) && p.value >= 800_000)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, overlapping.length);
+
+      if (replacements.length > 0) {
+        const expIso = overlapping[0].expires_at;
+        await admin.from("market_listings").insert(
+          replacements.map((p) => ({
+            league_id: leagueId,
+            player_id: p.id,
+            expires_at: expIso,
+            base_price: p.value,
+          }))
+        );
+      }
+    }
+  }
 }
 
 export async function getAuthSessionSummary(): Promise<AuthSessionSummary> {
@@ -285,7 +333,7 @@ export async function createRealLeagueAction(input: {
     }
 
     const s = input.settings;
-    await admin.from("league_settings").insert({
+    const baseSettingsPayload = {
       league_id: league.id,
       clause_commission_rate: s.clauseCommissionRate,
       seller_compensation_rate: s.sellerCompensationRate,
@@ -293,8 +341,6 @@ export async function createRealLeagueAction(input: {
       clause_lock_days: s.clauseLockDays,
       initial_budget_total: s.initialBudgetTotal,
       min_squad_size: s.minSquadSize,
-      market_daily_players_count: s.marketDailyPlayersCount ?? 10,
-      market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
       max_same_club_in_lineup: s.maxSameClubInLineup,
       prize_per_point: s.prizePerPoint,
       prize_h2h_win: s.prizeH2HWin,
@@ -310,7 +356,18 @@ export async function createRealLeagueAction(input: {
       allow_decimals: s.allowDecimals,
       playoffs_enabled: s.playoffsEnabled,
       playoff_clauses_enabled: s.playoffClausesEnabled,
+    };
+
+    const { error: settingsErr } = await admin.from("league_settings").insert({
+      ...baseSettingsPayload,
+      market_daily_players_count: s.marketDailyPlayersCount ?? 10,
+      market_daily_coaches_count: s.marketDailyCoachesCount ?? 3,
+      market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
     });
+    if (settingsErr) {
+      // Fallback seguro si falta ejecutar 0006_all_settings_sync.sql
+      await admin.from("league_settings").insert(baseSettingsPayload);
+    }
 
     const { data: member, error: mErr } = await admin
       .from("league_members")
@@ -375,8 +432,12 @@ export async function createRealLeagueAction(input: {
       await admin.from("market_listings").insert(initialListings);
     }
 
-    const { data: freeCoaches } = await admin.from("coaches").select("id, market_value").limit(3);
-    if (freeCoaches && freeCoaches.length > 0) {
+    const coachDailyCount = Math.max(1, Math.min(6, s.marketDailyCoachesCount ?? 3));
+    const { data: allFreeCoaches } = await admin.from("coaches").select("id, market_value");
+    const freeCoaches = (allFreeCoaches ?? [])
+      .sort(() => Math.random() - 0.5)
+      .slice(0, coachDailyCount);
+    if (freeCoaches.length > 0) {
       await admin.from("coach_market_listings").insert(
         freeCoaches.map((c) => ({
           league_id: league.id,

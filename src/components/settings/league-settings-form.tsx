@@ -352,6 +352,28 @@ export function LeagueSettingsForm({
 
           <div>
             <div className="flex justify-between">
+              <label className="font-semibold text-slate-700">Entrenadores por mercado</label>
+              <span className="font-bold text-slate-900 tabular-nums">
+                {settings.marketDailyCoachesCount ?? 3} entrenadores
+              </span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="6"
+              step="1"
+              disabled={readOnly}
+              value={settings.marketDailyCoachesCount ?? 3}
+              onChange={(e) => patch({ marketDailyCoachesCount: Number(e.target.value) })}
+              className="mt-2 w-full accent-[#14532D]"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Entrenadores aleatorios de los 20 clubes en cada mercado (rango 1–6).
+            </p>
+          </div>
+
+          <div>
+            <div className="flex justify-between">
               <label className="font-semibold text-slate-700">Mercados al día</label>
               <span className="font-bold text-slate-900 tabular-nums">
                 {settings.marketRefreshesPerDay ?? 1} / día

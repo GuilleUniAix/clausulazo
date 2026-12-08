@@ -24,6 +24,7 @@ function mapSettings(row: Record<string, unknown> | null): LeagueSettings {
     initialBudgetTotal: Number(row.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row.min_squad_size ?? 12),
     marketDailyPlayersCount: Number(row.market_daily_players_count ?? 10),
+    marketDailyCoachesCount: Number(row.market_daily_coaches_count ?? 3),
     marketRefreshesPerDay: (Math.max(
       1,
       Math.min(4, Number(row.market_refreshes_per_day ?? 1))
@@ -373,10 +374,11 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
       );
     }
 
+    const coachDailyCount = Math.max(1, Math.min(6, settings.marketDailyCoachesCount ?? 3));
     const takenCoachSet = new Set((takenCoaches ?? []).map((c) => c.coach_id));
     const freeCoachPool = shuffle((allCoaches ?? []).filter((c) => !takenCoachSet.has(c.id))).slice(
       0,
-      3
+      coachDailyCount
     );
 
     if (freeCoachPool.length > 0) {

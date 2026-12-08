@@ -172,6 +172,7 @@ export async function loadRealLeagueStateAction(
         initialBudgetTotal: Number(settingsRow.initial_budget_total),
         minSquadSize: Number(settingsRow.min_squad_size),
         marketDailyPlayersCount: Number(settingsRow.market_daily_players_count ?? 10),
+        marketDailyCoachesCount: Number(settingsRow.market_daily_coaches_count ?? 3),
         marketRefreshesPerDay: (Math.max(
           1,
           Math.min(4, Number(settingsRow.market_refreshes_per_day ?? 1))
@@ -505,35 +506,53 @@ export async function updateRealLeagueSettingsAction(
     return { ok: false, message: "Solo el creador de la liga puede modificar la configuración." };
   }
 
+  const basePayload = {
+    league_id: leagueId,
+    clause_commission_rate: s.clauseCommissionRate,
+    seller_compensation_rate: s.sellerCompensationRate,
+    clause_raise_cost_ratio: s.clauseRaiseCostRatio,
+    clause_lock_days: s.clauseLockDays,
+    initial_budget_total: s.initialBudgetTotal,
+    min_squad_size: s.minSquadSize,
+    max_same_club_in_lineup: s.maxSameClubInLineup,
+    prize_per_point: s.prizePerPoint,
+    prize_h2h_win: s.prizeH2HWin,
+    captain_mult_gk: s.captainMultipliers.GK,
+    captain_mult_def: s.captainMultipliers.DEF,
+    captain_mult_mid: s.captainMultipliers.MID,
+    captain_mult_fwd: s.captainMultipliers.FWD,
+    active_bench_enabled: s.activeBenchEnabled,
+    coaches_enabled: s.coachesEnabled,
+    captains_enabled: s.captainsEnabled,
+    victory_bonus_enabled: s.victoryBonusEnabled,
+    allow_negative_multipliers: s.allowNegativeMultipliers,
+    allow_decimals: s.allowDecimals,
+    playoffs_enabled: s.playoffsEnabled,
+    playoff_clauses_enabled: s.playoffClausesEnabled,
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    market_daily_players_count: s.marketDailyPlayersCount ?? 10,
+    market_daily_coaches_count: s.marketDailyCoachesCount ?? 3,
+    market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
+  };
+
   const { error } = await admin
     .from("league_settings")
-    .update({
-      clause_commission_rate: s.clauseCommissionRate,
-      seller_compensation_rate: s.sellerCompensationRate,
-      clause_raise_cost_ratio: s.clauseRaiseCostRatio,
-      clause_lock_days: s.clauseLockDays,
-      initial_budget_total: s.initialBudgetTotal,
-      min_squad_size: s.minSquadSize,
-      market_daily_players_count: s.marketDailyPlayersCount ?? 10,
-      market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
-      max_same_club_in_lineup: s.maxSameClubInLineup,
-      prize_per_point: s.prizePerPoint,
-      prize_h2h_win: s.prizeH2HWin,
-      captain_mult_gk: s.captainMultipliers.GK,
-      captain_mult_def: s.captainMultipliers.DEF,
-      captain_mult_mid: s.captainMultipliers.MID,
-      captain_mult_fwd: s.captainMultipliers.FWD,
-      active_bench_enabled: s.activeBenchEnabled,
-      coaches_enabled: s.coachesEnabled,
-      captains_enabled: s.captainsEnabled,
-      victory_bonus_enabled: s.victoryBonusEnabled,
-      allow_negative_multipliers: s.allowNegativeMultipliers,
-      allow_decimals: s.allowDecimals,
-      playoffs_enabled: s.playoffsEnabled,
-      playoff_clauses_enabled: s.playoffClausesEnabled,
-    })
-    .eq("league_id", leagueId);
+    .upsert(fullPayload, { onConflict: "league_id" });
 
-  if (error) return { ok: false, message: error.message };
+  if (error) {
+    // Fallback automático si aún no se ejecutó 0006_all_settings_sync.sql en Supabase
+    const { error: baseErr } = await admin
+      .from("league_settings")
+      .upsert(basePayload, { onConflict: "league_id" });
+    if (baseErr) return { ok: false, message: baseErr.message };
+    return {
+      ok: true,
+      message:
+        "Configuración base guardada. Ejecuta el SQL 0006 en Supabase para guardar también tamaño/frecuencia del mercado.",
+    };
+  }
   return { ok: true, message: "Configuración guardada en Supabase." };
 }

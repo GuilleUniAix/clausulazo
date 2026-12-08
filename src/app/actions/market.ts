@@ -30,6 +30,7 @@ function mapSettingsRow(row: Record<string, unknown> | null): LeagueSettings {
     initialBudgetTotal: Number(row?.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row?.min_squad_size ?? 12),
     marketDailyPlayersCount: Number(row?.market_daily_players_count ?? 10),
+    marketDailyCoachesCount: Number(row?.market_daily_coaches_count ?? 3),
     marketRefreshesPerDay: (Math.max(
       1,
       Math.min(4, Number(row?.market_refreshes_per_day ?? 1))

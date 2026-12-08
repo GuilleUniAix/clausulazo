@@ -19,6 +19,7 @@ import { DEFAULT_LEAGUE_SETTINGS } from "@/lib/rules";
 import { LeagueSettingsForm } from "@/components/settings/league-settings-form";
 import { generateLeagueCalendarAction } from "@/app/actions/matchday";
 import { deleteRealLeagueAction } from "@/app/actions/leagues";
+import { updateRealLeagueSettingsAction } from "@/app/actions/league-loader";
 
 export default function ConfiguracionLigaPage() {
   const router = useRouter();
@@ -61,7 +62,21 @@ export default function ConfiguracionLigaPage() {
     );
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setFeedback(null);
+    if (mode === "supabase") {
+      setRunningJob("save");
+      try {
+        const res = await updateRealLeagueSettingsAction(state.id, draft);
+        setFeedback({ ok: res.ok, text: res.message });
+        if (res.ok) {
+          await refreshFromSupabase(state.id);
+        }
+      } finally {
+        setRunningJob(null);
+      }
+      return;
+    }
     const res = updateLeagueSettings(draft);
     setFeedback({ ok: res.ok, text: res.message });
   };

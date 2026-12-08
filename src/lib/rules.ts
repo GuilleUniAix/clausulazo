@@ -18,6 +18,7 @@ export const DEFAULT_LEAGUE_SETTINGS: LeagueSettings = {
   initialBudgetTotal: 50_000_000, // 50M€ equilibrado (plantilla 25-35M + resto en caja)
   minSquadSize: 12,
   marketDailyPlayersCount: 10,
+  marketDailyCoachesCount: 3,
   marketRefreshesPerDay: 1,
   maxSameClubInLineup: 3,
   prizePerPoint: 100_000,
