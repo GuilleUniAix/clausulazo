@@ -321,9 +321,8 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
         admin.from("rosters").select("player_id").eq("league_id", league.id),
         admin
           .from("players")
-          .select("id, market_value, manual_market_value, last_points")
-          .gte("market_value", 1_000_000)
-          .limit(350),
+          .select("id, team_id, market_value, manual_market_value, last_points")
+          .gte("market_value", 800_000),
         admin.from("coach_rosters").select("coach_id").eq("league_id", league.id),
         admin.from("coaches").select("id, market_value"),
       ]);
@@ -332,10 +331,16 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
     const refreshesPerDay = Math.max(1, Math.min(4, settings.marketRefreshesPerDay ?? 1));
     const intervalHours = 24 / refreshesPerDay;
     const takenPlayerSet = new Set((takenPlayers ?? []).map((r) => r.player_id));
-    const freePool = shuffle((allPlayers ?? []).filter((p) => !takenPlayerSet.has(p.id))).slice(
-      0,
-      dailyPlayerCount
-    );
+    const shuffledCandidates = shuffle((allPlayers ?? []).filter((p) => !takenPlayerSet.has(p.id)));
+    const freePool: typeof shuffledCandidates = [];
+    const clubPickCount = new Map<number, number>();
+    for (const p of shuffledCandidates) {
+      if (freePool.length >= dailyPlayerCount) break;
+      const tid = Number(p.team_id ?? 0);
+      if ((clubPickCount.get(tid) ?? 0) >= 2) continue;
+      freePool.push(p);
+      clubPickCount.set(tid, (clubPickCount.get(tid) ?? 0) + 1);
+    }
     const expiresAt = new Date(Date.now() + intervalHours * 3600 * 1000).toISOString();
 
     if (freePool.length > 0) {

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useLeague } from "@/store/league-store";
 import { Coach, CoachRosterEntry, Player, Position, Profile, RosterEntry } from "@/lib/types";
-import { getPlayoffClauseBlockReason, isClauseLocked } from "@/lib/rules";
+import { getMarketRefreshSchedule, getPlayoffClauseBlockReason, isClauseLocked } from "@/lib/rules";
 import { formatEuros, formatShortDate } from "@/lib/format";
 import { PositionBadge } from "@/components/ui/position-badge";
 import { PlayerAvatar } from "@/components/ui/player-avatar";
@@ -250,7 +250,11 @@ export default function MercadoPage() {
             <div className="flex items-center gap-2 text-xs text-slate-600">
               <Clock className="h-4 w-4 text-slate-400" />
               <span>
-                Pujas ocultas resueltas a las 06:00 AM (usa <strong>Mercado 06:00 AM</strong> en la barra superior).
+                Pujas ocultas · Renovación automática:{" "}
+                <strong className="text-slate-800">
+                  {getMarketRefreshSchedule(state.settings.marketRefreshesPerDay ?? 1).hoursLabel}
+                </strong>
+                .
               </span>
             </div>
             <span className="text-xs font-semibold text-slate-700 tabular-nums">

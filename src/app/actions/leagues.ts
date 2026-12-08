@@ -40,15 +40,15 @@ async function assignBalancedInitialSquad(
 
   const { data: allPlayers } = await admin
     .from("players")
-    .select("id, position, manual_position, market_value, manual_market_value")
-    .order("market_value", { ascending: true });
+    .select("id, team_id, position, manual_position, market_value, manual_market_value");
 
   const free = (allPlayers ?? [])
     .filter((p) => !takenIds.has(p.id))
     .map((p) => ({
       id: p.id,
+      teamId: Number(p.team_id ?? 0),
       pos: (p.manual_position ?? p.position) as "GK" | "DEF" | "MID" | "FWD",
-      value: Number(p.manual_market_value ?? p.market_value ?? 1_000_000),
+      value: Number(p.manual_market_value ?? p.market_value ?? 500_000),
     }));
 
   const targets: { pos: "GK" | "DEF" | "MID" | "FWD"; count: number; starters: number }[] = [
@@ -58,48 +58,98 @@ async function assignBalancedInitialSquad(
     { pos: "FWD", count: 3, starters: 3 },
   ];
 
-  // Objetivo aleatorio de valor de plantilla entre 25 M€ y 35 M€ (adaptado si el presupuesto total es menor)
-  const minTarget = Math.min(25_000_000, Math.round(initialBudgetTotal * 0.55));
-  const maxTarget = Math.min(35_000_000, Math.round(initialBudgetTotal * 0.8));
+  // Objetivo estricto de valor de plantilla entre 25 M€ y 35 M€ (y el resto exacto a caja)
+  const minTarget = Math.min(25_000_000, Math.round(initialBudgetTotal * 0.5));
+  const maxTarget = Math.min(35_000_000, Math.round(initialBudgetTotal * 0.72));
   const targetSquadValue =
     Math.round((minTarget + Math.random() * Math.max(0, maxTarget - minTarget)) / 100_000) * 100_000;
 
-  const chosen: { id: string; value: number; isLinedUp: boolean }[] = [];
+  const chosen: { id: string; teamId: number; pos: "GK" | "DEF" | "MID" | "FWD"; value: number; isLinedUp: boolean }[] = [];
+  const clubCounts = new Map<number, number>();
   let spent = 0;
 
+  // Fase 1: Reparto inicial aleatorio equilibrado (máx. 2 jugadores por club real)
   for (const t of targets) {
     const posPool = free
-      .filter((p) => p.pos === t.pos && p.value >= 1_000_000)
+      .filter((p) => p.pos === t.pos && p.value >= 800_000 && p.value <= 9_000_000)
       .sort(() => Math.random() - 0.5);
     const fallbackPool = free
       .filter((p) => p.pos === t.pos)
-      .sort(() => Math.random() - 0.5);
+      .sort((a, b) => a.value - b.value);
 
     for (let i = 0; i < t.count; i++) {
       const remainingSlots = 12 - chosen.length;
-      const desiredLeft = Math.max(remainingSlots * 750_000, targetSquadValue - spent);
-      const idealSlotValue = desiredLeft / remainingSlots;
-      const maxAllowed = Math.max(
-        1_500_000,
-        Math.min(initialBudgetTotal - spent, maxTarget - spent - Math.max(0, remainingSlots - 1) * 750_000)
+      const idealSlotValue = Math.max(800_000, (targetSquadValue - spent) / remainingSlots);
+      const maxForSlot = Math.max(
+        1_000_000,
+        maxTarget - spent - Math.max(0, remainingSlots - 1) * 800_000
       );
 
-      const available = posPool.filter((p) => !chosen.some((c) => c.id === p.id) && p.value <= maxAllowed);
-      let pick: (typeof free)[number] | undefined;
+      const candidates = posPool.filter(
+        (p) =>
+          !chosen.some((c) => c.id === p.id) &&
+          p.value <= maxForSlot &&
+          (clubCounts.get(p.teamId) ?? 0) < 2
+      );
 
-      if (available.length > 0) {
-        // Elegir aleatoriamente entre los 6 candidatos más cercanos al valor objetivo del hueco
-        const nearIdeal = [...available]
+      let pick: (typeof free)[number] | undefined;
+      if (candidates.length > 0) {
+        const nearIdeal = [...candidates]
           .sort((a, b) => Math.abs(a.value - idealSlotValue) - Math.abs(b.value - idealSlotValue))
-          .slice(0, 6);
+          .slice(0, 8);
         pick = nearIdeal[Math.floor(Math.random() * nearIdeal.length)];
       } else {
         pick = fallbackPool.find((p) => !chosen.some((c) => c.id === p.id));
       }
 
       if (!pick) break;
-      chosen.push({ id: pick.id, value: pick.value, isLinedUp: i < t.starters });
+      chosen.push({
+        id: pick.id,
+        teamId: pick.teamId,
+        pos: t.pos,
+        value: pick.value,
+        isLinedUp: i < t.starters,
+      });
+      clubCounts.set(pick.teamId, (clubCounts.get(pick.teamId) ?? 0) + 1);
       spent += pick.value;
+    }
+  }
+
+  // Fase 2: Ajuste estricto garantizado dentro de [minTarget, maxTarget] (25 M€ - 35 M€)
+  for (let guard = 0; guard < 24 && (spent > maxTarget || spent < minTarget); guard += 1) {
+    const chosenIds = new Set(chosen.map((c) => c.id));
+    if (spent > maxTarget) {
+      // Cambiar el jugador más caro por uno más barato de la misma posición
+      let priciestIdx = 0;
+      for (let i = 1; i < chosen.length; i += 1) {
+        if (chosen[i].value > chosen[priciestIdx].value) priciestIdx = i;
+      }
+      const cur = chosen[priciestIdx];
+      const replacement = free
+        .filter((p) => p.pos === cur.pos && !chosenIds.has(p.id) && p.value < cur.value)
+        .sort((a, b) => Math.abs(spent - cur.value + a.value - targetSquadValue) - Math.abs(spent - cur.value + b.value - targetSquadValue))[0];
+      if (!replacement) break;
+      spent = spent - cur.value + replacement.value;
+      chosen[priciestIdx] = { ...cur, id: replacement.id, teamId: replacement.teamId, value: replacement.value };
+    } else if (spent < minTarget) {
+      // Cambiar el jugador más barato por uno más caro de la misma posición
+      let cheapestIdx = 0;
+      for (let i = 1; i < chosen.length; i += 1) {
+        if (chosen[i].value < chosen[cheapestIdx].value) cheapestIdx = i;
+      }
+      const cur = chosen[cheapestIdx];
+      const replacement = free
+        .filter(
+          (p) =>
+            p.pos === cur.pos &&
+            !chosenIds.has(p.id) &&
+            p.value > cur.value &&
+            spent - cur.value + p.value <= maxTarget
+        )
+        .sort((a, b) => Math.abs(spent - cur.value + a.value - targetSquadValue) - Math.abs(spent - cur.value + b.value - targetSquadValue))[0];
+      if (!replacement) break;
+      spent = spent - cur.value + replacement.value;
+      chosen[cheapestIdx] = { ...cur, id: replacement.id, teamId: replacement.teamId, value: replacement.value };
     }
   }
 
@@ -285,7 +335,7 @@ export async function createRealLeagueAction(input: {
       input.startRound
     );
 
-    // Publicar 10 jugadores libres en market_listings y 3 entrenadores en coach_market_listings
+    // Publicar N jugadores libres variados de los 20 clubes (máx. 2 del mismo club) + 3 entrenadores
     const { data: rostered } = await admin
       .from("rosters")
       .select("player_id")
@@ -293,23 +343,34 @@ export async function createRealLeagueAction(input: {
     const takenSet = new Set((rostered ?? []).map((r) => r.player_id));
     const { data: freePlayers } = await admin
       .from("players")
-      .select("id, market_value, manual_market_value")
-      .order("market_value", { ascending: false })
-      .limit(40);
+      .select("id, team_id, market_value, manual_market_value")
+      .gte("market_value", 800_000);
+
     const dailyCount = Math.max(4, Math.min(25, s.marketDailyPlayersCount ?? 10));
     const refreshesPerDay = Math.max(1, Math.min(4, s.marketRefreshesPerDay ?? 1));
     const intervalHours = 24 / refreshesPerDay;
     const expiresAt = new Date(Date.now() + intervalHours * 3600 * 1000).toISOString();
-    const initialListings = (freePlayers ?? [])
+
+    const shuffledFree = (freePlayers ?? [])
       .filter((p) => !takenSet.has(p.id))
-      .sort(() => Math.random() - 0.5)
-      .slice(0, dailyCount)
-      .map((p) => ({
-        league_id: league.id,
-        player_id: p.id,
-        expires_at: expiresAt,
-        base_price: Number(p.manual_market_value ?? p.market_value ?? 1_000_000),
-      }));
+      .sort(() => Math.random() - 0.5);
+
+    const pickedListings: typeof shuffledFree = [];
+    const clubPickCount = new Map<number, number>();
+    for (const p of shuffledFree) {
+      if (pickedListings.length >= dailyCount) break;
+      const tid = Number(p.team_id ?? 0);
+      if ((clubPickCount.get(tid) ?? 0) >= 2) continue;
+      pickedListings.push(p);
+      clubPickCount.set(tid, (clubPickCount.get(tid) ?? 0) + 1);
+    }
+
+    const initialListings = pickedListings.map((p) => ({
+      league_id: league.id,
+      player_id: p.id,
+      expires_at: expiresAt,
+      base_price: Number(p.manual_market_value ?? p.market_value ?? 1_000_000),
+    }));
     if (initialListings.length > 0) {
       await admin.from("market_listings").insert(initialListings);
     }
