@@ -42,11 +42,27 @@ export default function LigasHubPage() {
   // Estado del formulario de creación
   const [name, setName] = useState("");
   const [createTeamName, setCreateTeamName] = useState("");
-  const [detectedRound, setDetectedRound] = useState(1);
+  const [detectedRound, setDetectedRound] = useState<number>(16);
+  const [detectedKickoff, setDetectedKickoff] = useState<string | null>(null);
+  const [detectingRound, setDetectingRound] = useState(true);
   const [settings, setSettings] = useState<LeagueSettings>({
     ...DEFAULT_LEAGUE_SETTINGS,
     captainMultipliers: { ...DEFAULT_LEAGUE_SETTINGS.captainMultipliers },
   });
+
+  // Detectar automáticamente la próxima jornada real de La Liga 2026/27
+  useEffect(() => {
+    fetch("/api/laliga")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.ok && typeof data.nextRound === "number") {
+          setDetectedRound(data.nextRound);
+          setDetectedKickoff(data.nextKickoff ?? null);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setDetectingRound(false));
+  }, []);
 
   const realLeagues = authSession?.leagues ?? [];
 
@@ -376,28 +392,33 @@ export default function LigasHubPage() {
                 <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#14532D]" />
                 <div>
                   <p className="font-semibold text-emerald-950">
-                    Jornada de inicio (La Liga 2026/27)
+                    Jornada de inicio automática (La Liga 2026/27)
                   </p>
                   <p className="mt-0.5 text-emerald-900">
-                    La liga comenzará en la <strong>Jornada {detectedRound}</strong>. El calendario
-                    1v1 y los Playoffs se ajustarán automáticamente hasta la J38.
+                    {detectingRound ? (
+                      "Detectando la próxima jornada oficial de La Liga..."
+                    ) : (
+                      <>
+                        Esta liga arrancará en la{" "}
+                        <strong className="tabular-nums">Jornada {detectedRound}</strong>
+                        {detectedKickoff
+                          ? ` (inicio: ${new Date(detectedKickoff).toLocaleDateString("es-ES", {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })})`
+                          : ""}
+                        . El calendario 1v1 y los Playoffs se ajustarán automáticamente hasta la J38.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium text-emerald-900">Empezar en:</span>
-                <select
-                  value={detectedRound}
-                  onChange={(e) => setDetectedRound(Number(e.target.value))}
-                  className="rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-950 tabular-nums"
-                >
-                  {[1, 2, 3, 4, 5, 10, 15, 20].map((r) => (
-                    <option key={r} value={r}>
-                      Jornada {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <span className="shrink-0 rounded bg-[#14532D] px-2.5 py-1 text-xs font-bold text-white tabular-nums">
+                Jornada {detectedRound}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-600">

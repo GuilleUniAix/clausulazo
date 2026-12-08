@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
+  CalendarDays,
   Check,
   ChevronsUpDown,
   Clock,
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { href: "/mercado", label: "Mercado", icon: ShoppingBag, adminOnly: false },
   { href: "/jornada", label: "Jornada", icon: Swords, adminOnly: false },
   { href: "/clasificacion", label: "Clasificación", icon: Trophy, adminOnly: false },
+  { href: "/laliga", label: "La Liga", icon: CalendarDays, adminOnly: false },
   { href: "/actividad", label: "Actividad y Ofertas", icon: Activity, adminOnly: false },
   { href: "/playoffs", label: "Playoffs y Draft", icon: Flag, adminOnly: false },
   { href: "/configuracion", label: "Configuración liga", icon: Settings, adminOnly: true },
