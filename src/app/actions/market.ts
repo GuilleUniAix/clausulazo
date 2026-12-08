@@ -30,6 +30,10 @@ function mapSettingsRow(row: Record<string, unknown> | null): LeagueSettings {
     initialBudgetTotal: Number(row?.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row?.min_squad_size ?? 12),
     marketDailyPlayersCount: Number(row?.market_daily_players_count ?? 10),
+    marketRefreshesPerDay: (Math.max(
+      1,
+      Math.min(4, Number(row?.market_refreshes_per_day ?? 1))
+    ) as 1 | 2 | 3 | 4),
     maxSameClubInLineup: Number(row?.max_same_club_in_lineup ?? 3),
     prizePerPoint: Number(row?.prize_per_point ?? 100_000),
     prizeH2HWin: Number(row?.prize_h2h_win ?? 1_000_000),

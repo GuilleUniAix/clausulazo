@@ -24,6 +24,10 @@ function mapSettings(row: Record<string, unknown> | null): LeagueSettings {
     initialBudgetTotal: Number(row.initial_budget_total ?? 50_000_000),
     minSquadSize: Number(row.min_squad_size ?? 12),
     marketDailyPlayersCount: Number(row.market_daily_players_count ?? 10),
+    marketRefreshesPerDay: (Math.max(
+      1,
+      Math.min(4, Number(row.market_refreshes_per_day ?? 1))
+    ) as 1 | 2 | 3 | 4),
     maxSameClubInLineup: Number(row.max_same_club_in_lineup ?? 3),
     prizePerPoint: Number(row.prize_per_point ?? 100_000),
     prizeH2HWin: Number(row.prize_h2h_win ?? 1_000_000),
@@ -148,11 +152,21 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
       .select("id");
     expiredOffers += expData?.length ?? 0;
 
-    // 2. Resolver pujas ocultas de jugadores
+    // 2. Resolver pujas ocultas de jugadores (solo si el ciclo actual del mercado ya expiró o se fuerza para una liga)
     const { data: listings } = await admin
       .from("market_listings")
-      .select("id, player_id, base_price, players(short_name, market_value, manual_market_value)")
+      .select("id, player_id, base_price, expires_at, players(short_name, market_value, manual_market_value)")
       .eq("league_id", league.id);
+
+    const marketDue =
+      Boolean(targetLeagueId) ||
+      !listings ||
+      listings.length === 0 ||
+      listings.some((l) => new Date(l.expires_at).getTime() <= Date.now());
+
+    if (!marketDue) {
+      continue;
+    }
 
     const { data: allBids } = await admin
       .from("market_bids")
@@ -315,12 +329,14 @@ export async function runDailyMarketCron(targetLeagueId?: string) {
       ]);
 
     const dailyPlayerCount = Math.max(4, Math.min(25, settings.marketDailyPlayersCount ?? 10));
+    const refreshesPerDay = Math.max(1, Math.min(4, settings.marketRefreshesPerDay ?? 1));
+    const intervalHours = 24 / refreshesPerDay;
     const takenPlayerSet = new Set((takenPlayers ?? []).map((r) => r.player_id));
     const freePool = shuffle((allPlayers ?? []).filter((p) => !takenPlayerSet.has(p.id))).slice(
       0,
       dailyPlayerCount
     );
-    const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + intervalHours * 3600 * 1000).toISOString();
 
     if (freePool.length > 0) {
       await admin.from("market_listings").insert(

@@ -13,6 +13,7 @@ export interface LeagueSettings {
   initialBudgetTotal: number; // Por defecto 50_000_000 (20M..100M)
   minSquadSize: number; // Por defecto 12 [11..25]
   marketDailyPlayersCount: number; // Por defecto 10 [4..25] jugadores libres diarios
+  marketRefreshesPerDay: 1 | 2 | 3 | 4; // Mercados al día (1=24h, 2=12h, 3=8h, 4=6h)
   maxSameClubInLineup: number; // Por defecto 3 [1..11]
   prizePerPoint: number; // Por defecto 100_000 [0..500_000]
   prizeH2HWin: number; // Por defecto 1_000_000 [0..5_000_000]

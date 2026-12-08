@@ -3,7 +3,7 @@
 import React from "react";
 import { Flag, Percent, Shield, Sliders, Trophy, Users } from "lucide-react";
 import { LeagueSettings, Position } from "@/lib/types";
-import { calculatePlayoffStructure } from "@/lib/rules";
+import { calculatePlayoffStructure, getMarketRefreshSchedule } from "@/lib/rules";
 import { formatEuros } from "@/lib/format";
 
 interface LeagueSettingsFormProps {
@@ -346,7 +346,39 @@ export function LeagueSettingsForm({
               className="mt-2 w-full accent-[#14532D]"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              Agentes libres publicados cada día a las 06:00 AM (rango 4–25).
+              Agentes libres publicados en cada renovación del mercado (rango 4–25).
+            </p>
+          </div>
+
+          <div>
+            <div className="flex justify-between">
+              <label className="font-semibold text-slate-700">Mercados al día</label>
+              <span className="font-bold text-slate-900 tabular-nums">
+                {settings.marketRefreshesPerDay ?? 1} / día
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              {([1, 2, 3, 4] as const).map((n) => {
+                const active = (settings.marketRefreshesPerDay ?? 1) === n;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => patch({ marketRefreshesPerDay: n })}
+                    className={`rounded border py-1.5 text-xs font-bold tabular-nums transition-colors ${
+                      active
+                        ? "border-[#14532D] bg-[#14532D] text-white"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    } ${readOnly ? "cursor-not-allowed opacity-60" : ""}`}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
+              Horarios: {getMarketRefreshSchedule(settings.marketRefreshesPerDay ?? 1).hoursLabel}.
             </p>
           </div>
 

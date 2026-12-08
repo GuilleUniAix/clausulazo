@@ -244,6 +244,7 @@ export async function createRealLeagueAction(input: {
       initial_budget_total: s.initialBudgetTotal,
       min_squad_size: s.minSquadSize,
       market_daily_players_count: s.marketDailyPlayersCount ?? 10,
+      market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
       max_same_club_in_lineup: s.maxSameClubInLineup,
       prize_per_point: s.prizePerPoint,
       prize_h2h_win: s.prizeH2HWin,
@@ -296,7 +297,9 @@ export async function createRealLeagueAction(input: {
       .order("market_value", { ascending: false })
       .limit(40);
     const dailyCount = Math.max(4, Math.min(25, s.marketDailyPlayersCount ?? 10));
-    const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    const refreshesPerDay = Math.max(1, Math.min(4, s.marketRefreshesPerDay ?? 1));
+    const intervalHours = 24 / refreshesPerDay;
+    const expiresAt = new Date(Date.now() + intervalHours * 3600 * 1000).toISOString();
     const initialListings = (freePlayers ?? [])
       .filter((p) => !takenSet.has(p.id))
       .sort(() => Math.random() - 0.5)

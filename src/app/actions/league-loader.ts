@@ -155,6 +155,10 @@ export async function loadRealLeagueStateAction(
         initialBudgetTotal: Number(settingsRow.initial_budget_total),
         minSquadSize: Number(settingsRow.min_squad_size),
         marketDailyPlayersCount: Number(settingsRow.market_daily_players_count ?? 10),
+        marketRefreshesPerDay: (Math.max(
+          1,
+          Math.min(4, Number(settingsRow.market_refreshes_per_day ?? 1))
+        ) as 1 | 2 | 3 | 4),
         maxSameClubInLineup: Number(settingsRow.max_same_club_in_lineup),
         prizePerPoint: Number(settingsRow.prize_per_point),
         prizeH2HWin: Number(settingsRow.prize_h2h_win),
@@ -474,6 +478,7 @@ export async function updateRealLeagueSettingsAction(
       initial_budget_total: s.initialBudgetTotal,
       min_squad_size: s.minSquadSize,
       market_daily_players_count: s.marketDailyPlayersCount ?? 10,
+      market_refreshes_per_day: s.marketRefreshesPerDay ?? 1,
       max_same_club_in_lineup: s.maxSameClubInLineup,
       prize_per_point: s.prizePerPoint,
       prize_h2h_win: s.prizeH2HWin,

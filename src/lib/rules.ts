@@ -18,6 +18,7 @@ export const DEFAULT_LEAGUE_SETTINGS: LeagueSettings = {
   initialBudgetTotal: 50_000_000, // 50M€ equilibrado (plantilla 25-35M + resto en caja)
   minSquadSize: 12,
   marketDailyPlayersCount: 10,
+  marketRefreshesPerDay: 1,
   maxSameClubInLineup: 3,
   prizePerPoint: 100_000,
   prizeH2HWin: 1_000_000,
@@ -47,6 +48,22 @@ export const FORMATIONS: Record<FormationKey, { DEF: number; MID: number; FWD: n
 };
 
 export const MIN_MARKET_VALUE = 500_000;
+
+export function getMarketRefreshSchedule(perDay: number): {
+  intervalHours: number;
+  hoursLabel: string;
+} {
+  switch (perDay) {
+    case 2:
+      return { intervalHours: 12, hoursLabel: "06:00 · 18:00 (cada 12h)" };
+    case 3:
+      return { intervalHours: 8, hoursLabel: "06:00 · 14:00 · 22:00 (cada 8h)" };
+    case 4:
+      return { intervalHours: 6, hoursLabel: "00:00 · 06:00 · 12:00 · 18:00 (cada 6h)" };
+    default:
+      return { intervalHours: 24, hoursLabel: "06:00 (cada 24h)" };
+  }
+}
 export const CLAUSE_COMMISSION_RATE = 0.02;
 export const CLAUSE_RAISE_COST_RATIO = 0.5;
 export const CLAUSE_LOCK_DAYS = 7;
